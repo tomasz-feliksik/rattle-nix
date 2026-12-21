@@ -24,9 +24,10 @@ Upstream baseline: `anthropics/rattle` at `3237c1496bb7566637d2bacf51c67d8c984d4
 
 - **x86-64 Linux with AVX2.** Upstream supports nothing else, so the flake exposes `x86_64-linux` only. Check with
   `grep -m1 -o avx2 /proc/cpuinfo`.
-- **Nix with flakes**, and the build sandbox on (the default on NixOS).
-- **The `big-parallel` system feature** for the compiler's derivation. NixOS declares it by default; a remote builder
-  must list it in its `system-features`.
+- **Nix with flakes**, on NixOS or on any other Linux distribution (Nix installs beside the system's own package
+  manager), and the build sandbox on. Nix's own Linux defaults turn the sandbox on.
+- **The `big-parallel` system feature** for the compiler's derivation. It is in Nix's default `system-features` on
+  Linux, so only a configuration that sets that list by hand, or a remote builder, must name it.
 
 Measured on a Ryzen 9 5950X (32 threads, 125 GiB), see [docs/build-log.md](docs/build-log.md):
 
