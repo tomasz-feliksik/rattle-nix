@@ -40,6 +40,7 @@
 
     toolchain = pkgs.callPackage ./packages/toolchain.nix {inherit rattle-src;};
     antt = pkgs.callPackage ./packages/antt.nix {inherit toolchain rattle-src version;};
+    rattle = pkgs.callPackage ./packages/rattle.nix {inherit toolchain antt rattle-src version;};
     treefmt = treefmt-nix.lib.evalModule pkgs ./treefmt.nix;
 
     # Shell tiers: what CI needs, then what an editor session adds.
@@ -66,7 +67,9 @@
     formatter.${system} = treefmt.config.build.wrapper;
 
     packages.${system} = {
-      inherit toolchain antt;
+      inherit toolchain antt rattle;
+      # Compiler users need no Bazel: the default is the bootstrapped compiler.
+      default = rattle;
     };
 
     checks.${system} = {
