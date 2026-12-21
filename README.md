@@ -54,5 +54,5 @@ a builder you provide.
 
 ## Licence
 
-Upstream Rattle and AnTT are Apache-2.0; their `LICENSE` and `NOTICE` files travel with anything redistributed from
-them. A licence for this repository's own packaging code has not been chosen yet.
+Apache-2.0, the same licence as upstream — see [LICENSE](LICENSE). Upstream Rattle and AnTT carry their own `LICENSE`
+and `NOTICE` files; those travel with anything redistributed from them.
