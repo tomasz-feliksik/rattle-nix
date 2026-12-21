@@ -49,3 +49,9 @@ Observed:
 - Mutation check: replacing the false postcondition with a broken import still gives verdict `rejected:user` — the
   verdict alone would have passed it — but the check fails on the failing-declaration assertion (`Scope` errors, `total`
   `DependsOnUnadmitted`). Restored, it passes.
+- Mathlib at scale: upstream's own `antt/mathlib/tools/run.sh library - WORK` (no Lean needed) with the packaged `antt`
+  and `antt-core` on `PATH`, `JOBS=24`, in a user systemd scope capped at 32 GB RAM with no swap:
+  `PASSED: 401565 declarations in 11162 modules of the library; each kernel checked 1281234 items`. The library took 264
+  s, the whole run 348 s; the closing `antt-core` pass ("the check with no elaborator") exited 0. Axioms used:
+  `Prim.Axiom.lem` and `Prim.Axiom.ac`, both declared in upstream's project file. Run by hand, not a flake check: it
+  reads 343 MB of sources and needs tens of GB of RAM.
