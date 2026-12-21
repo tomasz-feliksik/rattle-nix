@@ -5,8 +5,8 @@ what has actually been run is `docs/build-log.md` — append to it, never mark a
 
 ## Commands
 
-Inside `nix develop` (or `nix develop --command …`): `just fmt`, `just lint`, `just test`, `just check` (what CI runs),
-`just ci` before pushing to `main`.
+Inside `nix develop .#ci --command …`: `just fmt`, `just lint`, `just test`, `just check` (what CI runs), `just ci`
+before pushing to `main`. The default shell carries the SDK and so needs the compiler (milestone C) built first.
 
 ## Layout
 
@@ -14,6 +14,8 @@ Inside `nix develop` (or `nix develop --command …`): `just fmt`, `just lint`, 
 | ------------------------ | ------------------------------------------------------------------- |
 | `flake.nix`              | Inputs, the single `x86_64-linux` package set, outputs, shell tiers |
 | `packages/toolchain.nix` | Rust nightly read from upstream `antt/rust-toolchain.toml` + musl   |
+| `packages/rattle-sdk*`   | The SDK: compiler, source tree, `bazel` wrapper, project template   |
+| `packages/bazel-*.nix`   | Offline Bazel: repository cache, Rust toolchain, workspace, tools   |
 | `checks/`                | One file per check; exposed as `checks.x86_64-linux.<name>`         |
 | `treefmt.nix`            | `nix fmt` configuration                                             |
 | `.github/workflows/`     | CI: evaluation, lint and cheap checks only                          |

@@ -146,3 +146,44 @@ Observed:
   the previous crate's interface (2–3 processes at a time), and only the optimisation pass fans out to `nproc`.
 - Peak memory was not measured. System-wide use was about 82 GiB during stage 1 with other work on the machine.
 - Not yet done: a determinism rebuild (`--rebuild`) and a second machine.
+
+## 2026-12-21 — milestone D, part 2: smoke tests, the SDK, a downstream project
+
+Three checks pass in the Nix sandbox with the bootstrapped compiler and no network: `checks.rattle-smoke` (upstream's
+`cat` and `stack_test`), `checks.sdk-downstream` (a project made by the SDK proves and runs; a false contract is
+refused) and the earlier Bazel checks. `packages.rattle-sdk` and the SDK-backed default shell exist.
+
+Observed:
+
+- Interactively first (`unshare -rn`, Nix repository cache, scratch tree): `//tests/programs/cat` built in 159 s (59
+  actions, most of it checking the core and std libraries' proofs); `echo hello | bazel run` printed exactly
+  `h e l l o \n` (`od -c`); `stack_test` PASSED.
+- In the sandbox, `cat` passed but `stack_test` failed: `execvp(external/bazel_tools/tools/test/test-setup.sh, ...)`: No
+  such file or directory. Bazel's test wrapper and `generate-xml.sh` start with `#!/usr/bin/env bash`; NixOS hosts have
+  `/usr/bin/env`, the build sandbox does not. Reproduced in 6 s outside Nix by mounting a tmpfs over `/usr` with only
+  `/usr/bin/sh` in it. `--experimental_split_xml_generation=false` is gone from Bazel 9 (`Unrecognized option`).
+  Overriding `@bazel_tools` with Bazel's own embedded tools, shebangs patched (`packages/bazel-tools.nix`), fixes it:
+  the test log then equals upstream's `report.txt` (4 passed, 0 failed), which the check now diffs.
+- Mutation checks: expected `cat` output `hullo` → red (`differ: char 2, line 1`); expected report `5 passed` → red
+  (`5c5`) although Bazel itself said PASSED. Restored, green.
+- SDK design, each point measured: the source tree can stay read-only in the store (a downstream build against a
+  `chmod -R a-w` copy succeeded); the repository cache cannot (`ERROR: could not acquire lock on repo contents cache`),
+  so the SDK's `bazel` copies it once per SDK into `~/.cache/rattle-sdk/`; `--override_module=rattle=…` works in place
+  of `local_path_override`, so a project holds no store path; repeated `--bazelrc` is supported, and the wrapper passes
+  `~/.bazelrc` on because `--bazelrc` replaces it.
+- Downstream (`checks.sdk-downstream`): `rattle-sdk-init` copies `packages/rattle-sdk/template` (upstream's
+  `tests/outside` plus the guide's `max` with its proof, from `tests/programs/separate/a`); `bazel run //:program`
+  checks the proofs, builds, and the program exits 0. The false copy (`ensures { result ≡ x }`) fails in its own output
+  root with `` `grind_qf`: the goal does not follow ``, naming `max-ensures-as-written` with the counterexample
+  `known.args.x = 0`, `known.args.y = 1`.
+- Mutation checks: `main` exiting 1 → red at the exit-status assertion, before the false copy is made; a false copy that
+  fails for another reason (`result ≡ true`: `` `true` is not a constructor of `ℕ` ``) → red, because the log names no
+  `max` obligation. Restored, green.
+- In the default shell `bazel --version` failed (`Unknown startup option: '--version'`): Bazel accepts it only as its
+  first argument, ahead of the wrapper's `--bazelrc`. The wrapper now passes it straight through; it prints
+  `bazel 9.3.3- (@non-git)`.
+- `rattle-sdk-init`'s template initially failed to build
+  (`install: cannot create regular file … MODULE.bazel.lock: Permission denied`): a copy from the store is read-only
+  until `chmod`.
+- Not done: upstream's full suite (`bazel test //...`, about 90 min) and `//compiler:proved`, the backend recheck, and
+  an SDK user's `bazel test` outside NixOS's `/usr/bin/env` assumption (users on NixOS have it).

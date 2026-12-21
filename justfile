@@ -1,4 +1,5 @@
-# rattle-nix — run inside the dev shell: `nix develop --command just <recipe>`.
+# rattle-nix — run inside a dev shell: `nix develop .#ci --command just <recipe>`
+# (the default shell carries the SDK, so entering it needs the compiler).
 
 # ==============================================================================
 # Default
@@ -73,6 +74,21 @@ bazel-deps-update:
 # Offline Bazel analysis of upstream's smoke targets in the Nix sandbox (milestone D)
 test-bazel-offline:
     nix build -L --no-link .#checks.{{ SYSTEM }}.bazel-offline
+
+# AnTT built by upstream's Bazel rules offline, then the Bag check with it (~6 min)
+test-bazel-antt:
+    nix build -L --no-link .#checks.{{ SYSTEM }}.bazel-antt
+
+# The milestones below need the bootstrapped compiler (milestone C, ~3 h
+# without a binary cache); each takes ~5 min once it exists.
+
+# Upstream's cat and stack smoke tests, offline in the Nix sandbox
+test-rattle-smoke:
+    nix build -L --no-link .#checks.{{ SYSTEM }}.rattle-smoke
+
+# A project made with the SDK proves and runs; a false contract is refused
+test-sdk-downstream:
+    nix build -L --no-link .#checks.{{ SYSTEM }}.sdk-downstream
 
 check: lint test
 

@@ -1,0 +1,11 @@
+"""A Rattle project built with the rattle-nix SDK. Its `bazel` supplies the Rattle module's location."""
+
+bazel_dep(name = "rattle")
+
+# Rattle's MODULE.bazel registers its Rust toolchain only where Rattle is the
+# root module. Naming the toolchain hub here lets the SDK's `bazel` point it at
+# the Nix nightly; without it, rules_rust would use its default stable Rust.
+bazel_dep(name = "rules_rust", version = "0.74.0")
+
+rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
+use_repo(rust, "rust_toolchains")

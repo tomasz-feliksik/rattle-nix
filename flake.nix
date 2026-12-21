@@ -50,6 +50,10 @@
       inherit bazelRepositoryCache bazelRustToolchain rattle-src;
     };
     antt-bazel = pkgs.callPackage ./packages/antt-bazel.nix {inherit bazel bazelWorkspace version;};
+    bazelTools = pkgs.callPackage ./packages/bazel-tools.nix {inherit bazel;};
+    rattle-sdk = pkgs.callPackage ./packages/rattle-sdk.nix {
+      inherit bazel rattle rattle-src bazelRepositoryCache bazelRustToolchain;
+    };
     treefmt = treefmt-nix.lib.evalModule pkgs ./treefmt.nix;
 
     # Shell tiers: what CI needs, then what an editor session adds.
@@ -76,7 +80,7 @@
     formatter.${system} = treefmt.config.build.wrapper;
 
     packages.${system} = {
-      inherit toolchain antt antt-bazel rattle bazel bazelRepositoryCache bazelRustToolchain;
+      inherit toolchain antt antt-bazel rattle rattle-sdk bazel bazelTools bazelRepositoryCache bazelRustToolchain;
       # Compiler users need no Bazel: the default is the bootstrapped compiler.
       default = rattle;
     };
@@ -90,15 +94,22 @@
         antt = antt-bazel;
         anttCore = antt;
       };
+      rattle-smoke = pkgs.callPackage ./checks/rattle-smoke.nix {inherit bazel bazelTools bazelWorkspace rattle rattle-src;};
+      sdk-downstream = pkgs.callPackage ./checks/sdk-downstream.nix {inherit rattle-sdk;};
     };
 
     devShells.${system} = {
       ci = pkgs.mkShell {packages = ciPackages;};
       # Working on the bootstrap itself, before any Rattle exists.
       bootstrap = pkgs.mkShell {packages = ciPackages ++ bootstrapPackages;};
-      # Until the SDK lands (milestone D), the default shell is the bootstrap
-      # shell plus editor tooling; it then becomes the SDK-backed shell.
-      default = pkgs.mkShell {packages = ciPackages ++ bootstrapPackages ++ devPackages;};
+      # Writing Rattle: the SDK's rattle, bazel and rattle-sdk-init, with
+      # RATTLE_SDK naming its root (mkShell's stdenv is the C compiler that
+      # rules_cc configures). Entering it needs the compiler, a 3-hour build
+      # without a binary cache; .#ci and .#bootstrap do not.
+      default = pkgs.mkShell {
+        packages = ciPackages ++ devPackages ++ [rattle-sdk];
+        env.RATTLE_SDK = "${rattle-sdk}/share/rattle-sdk";
+      };
     };
   };
 }
