@@ -90,3 +90,31 @@ Observed:
   the cached `rules_rust-0.74.0.tar.gz` and tries to download it from GitHub — confirming
   [bazel-offline-deps.md](bazel-offline-deps.md) § 4.
 - Not yet run: building any target, the SDK, a downstream project.
+
+## 2026-12-21 — milestone D, part 1b: AnTT through Bazel, and a downstream root
+
+`checks.bazel-antt` passes: `packages.antt-bazel` is upstream's `@antt_src//:antt` built by Bazel 9.3.3 offline in the
+Nix sandbox with the Nix nightly (267 actions, 308 s, critical path 299 s), and the Bag check from milestone B accepts
+the example and refutes `≡ 25` with it. The slow kernel in that check is the Cargo-built `antt-core`, re-admitting what
+the Bazel-built `antt` wrote. `checks.bazel-offline` now analyses a downstream root as well.
+
+Observed:
+
+- Interactively, outside Nix, the same build took 283 s with 6 jobs; the output links glibc and gcc's runtime from Nix
+  (interpreter and RPATH in the store), and references nothing else. Not bit-compared with `packages.antt`: upstream's
+  Bazel flags (`-Copt-level=3`, no LTO) differ from its Cargo release profile.
+- Bazel's default action sandbox fails inside the Nix sandbox
+  (`linux-sandbox-pid1.cc: "mount /sys": No such file or directory`); `--spawn_strategy=processwrapper-sandbox` builds.
+  Without it the check is red, as first observed.
+- Downstream root (upstream's `tests/outside`, copied away from the checkout). A recording run with network and no
+  changes selected `…x86_64-unknown-linux-gnu__stable_tools//:rust_toolchain`: rules_rust's default stable Rust, without
+  upstream's flags, because Rattle's toolchain settings apply only where it is the root module. It also fetched every
+  module's `metadata.json` and `bazel_registry.json` (now `{"mirrors": []}`, recorded "not found" in upstream's
+  lockfile) — mutable files that cannot be pinned by hash.
+- Offline (`unshare -rn` with `lo` up, then the sandbox), the downstream root analyses `//:program` with the Nix
+  toolchain selected after three changes: an absolute `local_path_override` path; `bazel_dep` on rules_rust 0.74.0 with
+  `use_repo(rust, "rust_toolchains")` plus `--@rules_rust//rust/toolchain/channel=nightly`; upstream's lockfile as a
+  seed, with `--lockfile_mode=update`. `--override_repository` refuses a canonical `@@` name.
+- Mutation check: without the `use_repo` line the check is red (`no repository visible as '@rust_toolchains'`).
+  Restored, green. The selected-toolchain assertion has not itself been seen to fail: offline, any other toolchain fails
+  earlier on its download. It stays as a guard for a cache that ever carries those archives.

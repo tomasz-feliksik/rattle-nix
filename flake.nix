@@ -46,6 +46,10 @@
     bazel = pkgs.callPackage ./packages/bazel.nix {};
     bazelRepositoryCache = pkgs.callPackage ./packages/bazel-deps.nix {};
     bazelRustToolchain = pkgs.callPackage ./packages/bazel-rust-toolchain.nix {inherit toolchain;};
+    bazelWorkspace = pkgs.callPackage ./packages/bazel-workspace.nix {
+      inherit bazelRepositoryCache bazelRustToolchain rattle-src;
+    };
+    antt-bazel = pkgs.callPackage ./packages/antt-bazel.nix {inherit bazel bazelWorkspace version;};
     treefmt = treefmt-nix.lib.evalModule pkgs ./treefmt.nix;
 
     # Shell tiers: what CI needs, then what an editor session adds.
@@ -72,7 +76,7 @@
     formatter.${system} = treefmt.config.build.wrapper;
 
     packages.${system} = {
-      inherit toolchain antt rattle bazel bazelRepositoryCache bazelRustToolchain;
+      inherit toolchain antt antt-bazel rattle bazel bazelRepositoryCache bazelRustToolchain;
       # Compiler users need no Bazel: the default is the bootstrapped compiler.
       default = rattle;
     };
@@ -80,8 +84,11 @@
     checks.${system} = {
       toolchain = pkgs.callPackage ./checks/toolchain.nix {inherit toolchain rattle-src;};
       antt = pkgs.callPackage ./checks/antt.nix {inherit antt;};
-      bazel-offline = pkgs.callPackage ./checks/bazel-offline.nix {
-        inherit bazel bazelRepositoryCache bazelRustToolchain rattle-src;
+      bazel-offline = pkgs.callPackage ./checks/bazel-offline.nix {inherit bazel bazelWorkspace rattle-src;};
+      bazel-antt = pkgs.callPackage ./checks/antt.nix {
+        name = "antt-bazel-bag-check";
+        antt = antt-bazel;
+        anttCore = antt;
       };
     };
 

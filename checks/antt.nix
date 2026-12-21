@@ -10,13 +10,19 @@
 # 1. Rejected: `total : … ≡ 25` exits 1 with verdict `rejected:user`, and the
 #    only failing declaration is `total`, by `TypeMismatch` — so a missing
 #    import, a parse error or a broken mount cannot pass for a refuted proof.
+#
+# `antt` provides bin/antt; `anttCore` provides bin/antt-core and std. Passing
+# a different build as `antt` has the packaged slow kernel re-admit what that
+# build wrote.
 {
   runCommand,
   jq,
   antt,
+  anttCore ? antt,
+  name ? "antt-bag-check",
 }:
-runCommand "antt-bag-check" {
-  nativeBuildInputs = [antt jq];
+runCommand name {
+  nativeBuildInputs = [jq];
 } ''
   export HOME="$TMPDIR"
 
@@ -24,15 +30,15 @@ runCommand "antt-bag-check" {
   project() {
     mkdir -p "$1/src"
     install -m 644 ${./antt-bag/src/Lib.antt} "$1/src/Lib.antt"
-    printf '{"name": "bag", "mounts": {"std": "%s"}}\n' "${antt}/share/antt/lib" > "$1/antt-project.json"
+    printf '{"name": "bag", "mounts": {"std": "%s"}}\n' "${anttCore}/share/antt/lib" > "$1/antt-project.json"
   }
 
   project good
-  ANTT_CACHE_DIR="$TMPDIR/cache-good" antt report good > good.json
+  ANTT_CACHE_DIR="$TMPDIR/cache-good" ${antt}/bin/antt report good > good.json
   jq -e '.verdict == "accepted" and .trust.clean' good.json > /dev/null \
     || { echo "expected an accepted, clean verdict:" >&2; jq '{verdict, trust}' good.json >&2; exit 1; }
 
-  antt-core --show bag.total "$TMPDIR/cache-good" > recheck.txt
+  ${anttCore}/bin/antt-core --show bag.total "$TMPDIR/cache-good" > recheck.txt
   tail -n 2 recheck.txt
   grep -q 'axioms: none' recheck.txt
   test "$(tail -n 1 recheck.txt)" = passed
@@ -41,7 +47,7 @@ runCommand "antt-bag-check" {
   sed -i 's/≡ 24$/≡ 25/' bad/src/Lib.antt
   grep -q '≡ 25$' bad/src/Lib.antt
   rc=0
-  ANTT_CACHE_DIR="$TMPDIR/cache-bad" antt report bad > bad.json || rc=$?
+  ANTT_CACHE_DIR="$TMPDIR/cache-bad" ${antt}/bin/antt report bad > bad.json || rc=$?
   test "$rc" = 1 || { echo "expected exit status 1 for the false postcondition, got $rc" >&2; exit 1; }
   jq -e '.verdict == "rejected:user"' bad.json > /dev/null
   failing=$(jq -c '[.modules[] | select(.library == "bag") | .declaration_reports[]
