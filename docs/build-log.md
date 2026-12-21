@@ -28,3 +28,24 @@ Observed:
   `musl standard library missing from …`; restored, it passes.
 
 Not yet run: anything from milestone B onwards.
+
+## 2026-12-21 — milestone B: standalone AnTT
+
+`packages.antt` → `/nix/store/s1gwrvbxw5na2848qrbbzjmwk6vdcpxh-antt-0-unstable-2026-12-17` (`bin/antt`, `bin/antt-core`,
+`share/antt/lib` = std with its `third_party` links dereferenced).
+
+Observed:
+
+- Built with nixpkgs' `buildRustPackage` from `antt/`'s workspace root:
+  `cargo build -j 32 --profile release -p antt -p antt-core`, `-C overflow-checks=on` visible on the compiler command
+  lines. Upstream's `lto = "fat"` and `codegen-units = 1` make most of the build single-core; kept deliberately. Wall
+  time and peak memory were not measured on this run.
+- In a fresh directory with only an `antt-project.json` mounting the packaged std, `antt check` admits the README's
+  `Bag` example (3 declarations) and all of std (85 modules, 2178 declarations) in about 1 s.
+- `antt-core --show bag.total` (slow kernel) re-admits it: "rests on 20 other items … axioms: none", `passed`.
+- With `≡ 25`, `antt report` exits 1, verdict `rejected:user`; the only failing declaration is `total`, `TypeMismatch`
+  (`Path ℕ 24 25` expected, `Path ℕ 24 24` found).
+- `nix build .#checks.x86_64-linux.antt` passes in the sandbox.
+- Mutation check: replacing the false postcondition with a broken import still gives verdict `rejected:user` — the
+  verdict alone would have passed it — but the check fails on the failing-declaration assertion (`Scope` errors, `total`
+  `DependsOnUnadmitted`). Restored, it passes.

@@ -14,8 +14,8 @@ inputs are present. The implementation plan is [docs/implementation-brief.md](do
 | Milestone | Output                                                | State                                                          |
 | --------- | ----------------------------------------------------- | -------------------------------------------------------------- |
 | A         | `packages.x86_64-linux.toolchain`, `checks.toolchain` | Built and passing — see [docs/build-log.md](docs/build-log.md) |
-| B         | `packages.x86_64-linux.antt` (standalone AnTT)        | Not started                                                    |
-| C         | `packages.x86_64-linux.rattle` (full bootstrap)       | Not started                                                    |
+| B         | `packages.x86_64-linux.antt`, `checks.antt`           | Built; `checks.antt` passing                                   |
+| C         | `packages.x86_64-linux.rattle` (full bootstrap)       | Derivation written; first build running                        |
 | D         | `packages.x86_64-linux.rattle-sdk`, SDK dev shell     | Not started                                                    |
 
 Upstream baseline: `anthropics/rattle` at `3237c1496bb7566637d2bacf51c67d8c984d4e56`, pinned in `flake.nix`.

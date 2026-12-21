@@ -35,7 +35,11 @@
     };
     inherit (pkgs) lib;
 
+    # Upstream has no releases; the version is the locked commit's date.
+    version = "0-unstable-${lib.substring 0 4 rattle-src.lastModifiedDate}-${lib.substring 4 2 rattle-src.lastModifiedDate}-${lib.substring 6 2 rattle-src.lastModifiedDate}";
+
     toolchain = pkgs.callPackage ./packages/toolchain.nix {inherit rattle-src;};
+    antt = pkgs.callPackage ./packages/antt.nix {inherit toolchain rattle-src version;};
     treefmt = treefmt-nix.lib.evalModule pkgs ./treefmt.nix;
 
     # Shell tiers: what CI needs, then what an editor session adds.
@@ -62,11 +66,12 @@
     formatter.${system} = treefmt.config.build.wrapper;
 
     packages.${system} = {
-      inherit toolchain;
+      inherit toolchain antt;
     };
 
     checks.${system} = {
       toolchain = pkgs.callPackage ./checks/toolchain.nix {inherit toolchain rattle-src;};
+      antt = pkgs.callPackage ./checks/antt.nix {inherit antt;};
     };
 
     devShells.${system} = {

@@ -60,6 +60,12 @@ test-toolchain:
 
 test: test-toolchain
 
+# Milestone B: build AnTT (~15 min, ~9 GiB, single-core-bound by upstream's
+# fat LTO) and check the README's Bag example, accepted and refuted. Opt-in:
+# too slow for the hosted CI runner, so not part of `test`.
+test-antt:
+    nix build -L --no-link .#checks.{{ SYSTEM }}.antt
+
 check: lint test
 
 # ==============================================================================
