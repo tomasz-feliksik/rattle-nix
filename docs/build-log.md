@@ -233,3 +233,33 @@ scratch tree first, then built and checked in the Nix sandbox.
 - Bazel 9.3.3 refuses an override of an apparent name nothing defines:
   `no repository visible as '@rattle_nix_mutation_unused' from the main repository, but overridden with --override_repository`.
   Whether a stale canonical name fails the same way was not tested; `checks.bazel-offline` covers that case either way.
+
+## 2026-12-22 — publishing prepared: Cachix and release downloads
+
+Everything that needs no account, as `docs/binary-cache.md` describes; the cache, tokens and runner are the owner's.
+
+- `nix-gc` at 00:00 (this machine's schedule) deleted 23,248 unrooted paths, among them `antt`, `rattle-sdk` and every
+  check output from the evening. The compiler survived only because the running `--rebuild` held it. Rooted it under
+  `.gc-roots/` (gitignored, ignored by markdownlint, which otherwise follows the link into the store), and
+  `just cache-push` builds into roots there, so an output cannot vanish between build and push.
+- Nix's built-in Linux defaults, all configuration files hidden: `sandbox = true`, and `big-parallel` in
+  `system-features`. The README requirement no longer says NixOS.
+- `packages.release-assets`: the compiler, upstream's `LICENSE` and `NOTICE`, `SHA256SUMS` and `PROVENANCE.md`. The
+  binary's sha256 is `d1f3a4fe…`, the first bootstrap's. `allowedReferences = []` holds (`references: []`); mutation:
+  adding nixpkgs' `hello` → `is not allowed to refer to the following paths`. The notes pass markdownlint on their own
+  (they become the release text).
+- `just cache-push` and `just release-assets` share a guard: a clean tree at a commit some remote branch contains. With
+  uncommitted changes: `uncommitted changes: commit and push first`, exit 1. `actions/checkout` fetches a pushed commit
+  as `refs/remotes/origin/<branch>` (its `getRefSpec`), so the guard passes in CI.
+- `.github/workflows/cache.yml`: `just check-full` then `just cache-push` on a self-hosted runner labelled `rattle-nix`;
+  on push to `main` and by hand, never on `pull_request`; skipped unless the repository variable `RATTLE_RUNNER` is
+  `true`. `just ci` now depends on `check-full`, the recipe that job runs.
+- `just workflow-lint` (actionlint) joins `lint`, with the runner label declared in `.github/actionlint.yaml`. Mutation:
+  label undeclared → exit 1; restored → 0.
+- What the cache would hold, measured once AnTT and the SDK were rebuilt into roots (12 min): the closures of `rattle`,
+  `antt` and `rattle-sdk` are 321 paths; cache.nixos.org serves 50 of them (874 MiB NAR: Bazel's JDK, Python, glibc),
+  checked one `nix path-info --store https://cache.nixos.org` per path. A single call with all paths printed nothing: it
+  aborts at the first path the store lacks. The other 271 paths are 1.77 GiB of NAR: the Bazel Rust toolchain 829 MiB,
+  the SDK tree 666 MiB, the compiler 107 MiB, AnTT 61 MiB, 262 Bazel dependency files about 110 MiB.
+- Cachix's documentation (read through Context7): `cachix push` walks the runtime closure and uploads only what the
+  cache and its upstreams lack, cache.nixos.org included when configured as an upstream.

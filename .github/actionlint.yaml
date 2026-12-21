@@ -1,0 +1,4 @@
+# The self-hosted runner that builds everything and fills the cache (docs/binary-cache.md).
+self-hosted-runner:
+  labels:
+    - rattle-nix

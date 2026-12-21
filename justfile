@@ -14,6 +14,7 @@ default:
 # ==============================================================================
 
 SYSTEM := "x86_64-linux"
+CACHIX_CACHE := "rattle-nix"
 
 # ==============================================================================
 # Build & Test
@@ -49,11 +50,15 @@ markdown-lint:
 nix-lint:
     statix check .
 
+# GitHub workflow lint (read-only); runner labels in .github/actionlint.yaml
+workflow-lint:
+    actionlint
+
 # Evaluate every output without building anything
 eval:
     nix flake check --no-build
 
-lint: fmt-check markdown-lint nix-lint eval
+lint: fmt-check markdown-lint nix-lint workflow-lint eval
 
 # Milestone A: pinned nightly links a static musl binary with rust-lld
 test-toolchain:
@@ -96,9 +101,59 @@ test-sdk-downstream:
 
 check: lint test
 
+# Every check, built in the Nix sandbox, the compiler included (about 3 hours cold)
+check-full:
+    nix flake check -L
+
 # ==============================================================================
 # CI
 # ==============================================================================
 
 # Everything a CI job runs — run before pushing to main
-ci: check
+ci: check check-full
+
+# ==============================================================================
+# Publishing (docs/binary-cache.md)
+# ==============================================================================
+
+# Push the compiler, AnTT and the SDK with their closures to Cachix (needs CACHIX_AUTH_TOKEN)
+cache-push: _published-commit
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ -z "${CACHIX_AUTH_TOKEN:-}" ]; then
+        echo "cache-push: CACHIX_AUTH_TOKEN is not set" >&2
+        exit 1
+    fi
+    # Built into GC roots, so a scheduled garbage collection cannot remove an
+    # output between the build and the push.
+    rm -f .gc-roots/publish .gc-roots/publish-*
+    nix build .#rattle .#antt .#rattle-sdk --out-link .gc-roots/publish
+    cachix push {{ CACHIX_CACHE }} .gc-roots/publish .gc-roots/publish-*
+    # Read back what was pushed, as a user's Nix would ask for it.
+    for root in .gc-roots/publish .gc-roots/publish-*; do
+        nix path-info --store https://{{ CACHIX_CACHE }}.cachix.org "$(readlink "$root")"
+    done
+
+# The compiler as a plain download, with LICENSE, NOTICE, SHA256SUMS and PROVENANCE.md
+release-assets: _published-commit
+    nix build .#release-assets --out-link .gc-roots/release-assets
+    ls -l .gc-roots/release-assets/
+
+# ==============================================================================
+# Internal helpers
+# ==============================================================================
+
+# What gets published must be what a public commit builds: a clean tree at a
+# commit some remote branch contains.
+[private]
+_published-commit:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if ! git diff --quiet HEAD; then
+        echo "uncommitted changes: commit and push first" >&2
+        exit 1
+    fi
+    if [ -z "$(git branch -r --contains HEAD)" ]; then
+        echo "$(git rev-parse --short HEAD) is on no remote branch: push it first" >&2
+        exit 1
+    fi

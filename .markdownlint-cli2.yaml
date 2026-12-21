@@ -8,3 +8,4 @@ ignores:
   # `nix build` result links point into the store; markdownlint would follow them.
   - result
   - result-*
+  - .gc-roots

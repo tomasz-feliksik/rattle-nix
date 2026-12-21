@@ -20,6 +20,9 @@ inputs are present. The implementation plan is [docs/implementation-brief.md](do
 
 Upstream baseline: `anthropics/rattle` at `3237c1496bb7566637d2bacf51c67d8c984d4e56`, pinned in `flake.nix`.
 
+A binary cache and plain downloads of the compiler are prepared but not published yet:
+[docs/binary-cache.md](docs/binary-cache.md). Until then every output builds from source.
+
 ## Requirements
 
 - **x86-64 Linux with AVX2.** Upstream supports nothing else, so the flake exposes `x86_64-linux` only. Check with
@@ -166,10 +169,12 @@ Run every command inside a dev shell: `nix develop .#ci --command just <recipe>`
 | Evaluation and lint | `just check`: formatting, markdownlint, statix, every output evaluated, the toolchain check                  | GitHub Actions, on pull requests and `main`         |
 | Builds              | `antt`, `rattle`, `rattle-sdk`                                                                               | Locally or on a builder you provide                 |
 | Proof tests         | `just test-antt`, `test-bazel-offline`, `test-bazel-antt`, `test-rattle-smoke`, `test-sdk-downstream`        | Locally; the last two need the compiler built first |
+| All checks, cache   | `just check-full` (every check, compiler included), then `just cache-push`                                   | Self-hosted runner on `main`; not enabled yet       |
 | Extended, not run   | Upstream's full suite (`bazel test //...`), the compiler's own proofs, the backend recheck, a second machine | —                                                   |
 
-A hosted runner cannot fit the bootstrap, so CI proves only that everything evaluates and the cheap checks pass. A green
-CI run says nothing about whether the compiler builds.
+A hosted runner cannot fit the bootstrap, so the hosted CI proves only that everything evaluates and the cheap checks
+pass: a green `check` run says nothing about whether the compiler builds. The `cache` workflow is the one that builds
+everything, on a self-hosted runner, and it is off until that runner exists.
 
 ## Licence
 
