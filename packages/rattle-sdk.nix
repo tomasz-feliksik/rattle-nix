@@ -29,6 +29,7 @@
   rattle-src,
   bazelRepositoryCache,
   bazelRustToolchain,
+  upstreamRustToolchain,
 }: let
   tree = runCommand "rattle-sdk-tree-${rattle.version}" {nativeBuildInputs = [bash];} ''
     sdk="$out/share/rattle-sdk"
@@ -46,6 +47,13 @@
     # offline: without one Bazel downloads every module's metadata.json, which
     # changes with each release and cannot be pinned (docs/bazel-offline-deps.md).
     install -m 644 ${rattle-src}/rattle/MODULE.bazel.lock "$sdk/template/MODULE.bazel.lock"
+    # rules_rust reads toolchain settings only from the root module, so the
+    # project carries upstream's rust.toolchain call verbatim and names the
+    # same nightly, edition and rustc flags as Rattle with any Bazel. With the
+    # wrapper it is not load-bearing: rules_rust's default nightly has the same
+    # date-free repository name, which the override replaces (measured,
+    # docs/build-log.md).
+    cat ${builtins.toFile "rust-toolchain.bazel" upstreamRustToolchain.block} >> "$sdk/template/MODULE.bazel"
   '';
 
   sdk = "${tree}/share/rattle-sdk";
@@ -64,7 +72,7 @@
         cp -rL --no-preserve=mode ${sdk}/repository-cache "$scratch/repository-cache"
         cat > "$scratch/sdk.bazelrc" <<EOF
       common --override_module=rattle=${sdk}/rattle
-      common --override_repository=rust_toolchains=${bazelRustToolchain}
+      common --override_repository=${bazelRustToolchain.repoName}=${bazelRustToolchain}
       common --repository_cache=$state/repository-cache
       build --@rules_rust//rust/toolchain/channel=nightly
       EOF

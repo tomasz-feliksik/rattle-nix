@@ -45,14 +45,17 @@
     # Milestone D: Bazel, offline. docs/bazel-offline-deps.md is the design.
     bazel = pkgs.callPackage ./packages/bazel.nix {};
     bazelRepositoryCache = pkgs.callPackage ./packages/bazel-deps.nix {};
-    bazelRustToolchain = pkgs.callPackage ./packages/bazel-rust-toolchain.nix {inherit toolchain;};
+    upstreamRustToolchain = import ./packages/upstream-rust-toolchain.nix {inherit lib rattle-src;};
+    bazelRustToolchain = pkgs.callPackage ./packages/bazel-rust-toolchain.nix {
+      inherit bazel bazelRepositoryCache rattle-src upstreamRustToolchain;
+    };
     bazelWorkspace = pkgs.callPackage ./packages/bazel-workspace.nix {
       inherit bazelRepositoryCache bazelRustToolchain rattle-src;
     };
     antt-bazel = pkgs.callPackage ./packages/antt-bazel.nix {inherit bazel bazelWorkspace version;};
     bazelTools = pkgs.callPackage ./packages/bazel-tools.nix {inherit bazel;};
     rattle-sdk = pkgs.callPackage ./packages/rattle-sdk.nix {
-      inherit bazel rattle rattle-src bazelRepositoryCache bazelRustToolchain;
+      inherit bazel rattle rattle-src bazelRepositoryCache bazelRustToolchain upstreamRustToolchain;
     };
     treefmt = treefmt-nix.lib.evalModule pkgs ./treefmt.nix;
 
@@ -88,7 +91,10 @@
     checks.${system} = {
       toolchain = pkgs.callPackage ./checks/toolchain.nix {inherit toolchain rattle-src;};
       antt = pkgs.callPackage ./checks/antt.nix {inherit antt;};
-      bazel-offline = pkgs.callPackage ./checks/bazel-offline.nix {inherit bazel bazelWorkspace rattle-src;};
+      bazel-rust-toolchain = pkgs.callPackage ./checks/bazel-rust-toolchain.nix {inherit bazelRustToolchain;};
+      bazel-offline = pkgs.callPackage ./checks/bazel-offline.nix {
+        inherit bazel bazelWorkspace bazelRustToolchain rattle-src upstreamRustToolchain;
+      };
       bazel-antt = pkgs.callPackage ./checks/antt.nix {
         name = "antt-bazel-bag-check";
         antt = antt-bazel;

@@ -43,7 +43,7 @@
   # action a tree of only its declared inputs; the Nix sandbox does the rest.
   bazel_flags=(
     --repository_cache="$PWD/rc"
-    --override_repository=rust_toolchains=${bazelRustToolchain}
+    --override_repository=${bazelRustToolchain.repoName}=${bazelRustToolchain}
     --spawn_strategy=processwrapper-sandbox
   )
 ''

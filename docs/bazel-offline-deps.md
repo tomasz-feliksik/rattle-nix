@@ -189,6 +189,13 @@ anything missing. It is also the step that settles which of the 29 archives, the
 
 ### Rust
 
+> **Superseded 2026-12-21.** The hand-written toolchain repository proposed below was built and later replaced:
+> rules_rust now generates its own repository offline from upstream's archives, and `autoPatchelfHook` makes the
+> binaries run on NixOS; nothing restates upstream's settings. The INFERRED failure of the unpatched rustc below is now
+> measured: in the Nix sandbox it stops with `cannot execute: required file not found`
+> (`packages/bazel-rust-toolchain.nix`, `docs/build-log.md` § the Rust toolchain, generated). The text below is the
+> research as it stood.
+
 - `rattle/MODULE.bazel:19–47` asks rules_rust for nightly 2026-08-15 from `static.rust-lang.org`, edition 2024,
   `extra_rustc_flags = ["-Copt-level=3", "-Clink-arg=-fuse-ld=bfd", "-Clink-arg=-Wl,--build-id=sha1"]`,
   `extra_exec_rustc_flags = ["-Clink-arg=-fuse-ld=bfd"]`, and registers `@rust_toolchains//:all` with
@@ -301,7 +308,7 @@ anything missing. It is also the step that settles which of the 29 archives, the
 | Regeneration                  | `scripts/update-bazel-deps.sh`      | maintainer tool, needs network, runs outside Nix builds | Builds the list from `MODULE.bazel.lock`, each `source.json`, `antt/Cargo.lock` + `_THIRD_PARTY` and the rules_rust source; then the recording run (section 4) and a diff that fails on anything missing.                                                                     |
 | Per-file fetchers             | `packages/bazel-deps.nix`           | many `fetchurl` FODs                                    | Crates use `name = "crate-<n>-<v>.tar.gz"` to share store paths with `importCargoLock`.                                                                                                                                                                                       |
 | Repository cache              | same file                           | ordinary derivation                                     | `content_addressable/sha256/<hex>/file` symlinks plus empty `id-<sha256(url)>` markers. Optionally a `registry/` tree from the same files for downstream roots.                                                                                                               |
-| Nix Rust toolchain repository | `packages/bazel-rust-toolchain.nix` | ordinary derivation                                     | `REPO.bazel` + `BUILD.bazel` with `rust_stdlib_filegroup`, `rust_toolchain` (nightly, `iso_date`, edition 2024, upstream's flags) and `toolchain()` targets over `packages/toolchain.nix`'s output.                                                                           |
+| Nix Rust toolchain repository | `packages/bazel-rust-toolchain.nix` | ordinary derivation                                     | As built (superseded 2026-12-21): rules_rust's own generated repository for upstream's archives, fetched offline and autoPatchelfed; proposed: a hand-written `BUILD.bazel` over `packages/toolchain.nix`'s output.                                                           |
 | Bazel                         | `packages/bazel.nix`                | wrapper                                                 | nixpkgs `bazel_9` 9.3.3 with `USE_BAZEL_VERSION=9.3.3`, or `overrideAttrs` to 9.3.1 if a build proves 9.3.3 unsuitable.                                                                                                                                                       |
 | SDK tree                      | `packages/rattle-sdk.nix`           | ordinary derivation                                     | `share/rattle-sdk/{antt,x86-model,rattle}` from `rattle-src`, `rattle/build/rattle -> $rattle/bin/rattle`, shebangs patched only in the scripts Bazel executes, plus an rc fragment with the offline flags and the override above.                                            |
 | Smoke tests                   | `checks/bazel-smoke.nix`            | ordinary, sandboxed derivation                          | Writable `rattle/` copy beside store `antt/` and `x86-model/`, writable copy of the cache, `HOME` and output root in `$TMPDIR`, `--lockfile_mode=error`; `echo hello \| bazel run //tests/programs/cat` compared byte for byte; `bazel test //tests/runner/stack:stack_test`. |
@@ -314,9 +321,9 @@ access, and no Bazel output ends up inside a hash.
 
 1. **Bazel 9.3.3 instead of 9.3.1.** Resolution under 9.3.3 is verified; a full proof build is not. If anything differs,
    the fallback is a from-source 9.3.1 (`overrideAttrs` of `src`), with no cache and patches that may need rebasing.
-1. **The hand-written Rust toolchain.** Getting `rust_toolchain`'s attributes right (`rustc_lib`, `stdlib_linkflags`,
-   the sysroot, `channel`) is the main implementation risk, and a mismatch in flags changes antt's build ID and its
-   proof cache.
+1. **The hand-written Rust toolchain** (resolved 2026-12-21 by not writing it: rules_rust generates it). Getting
+   `rust_toolchain`'s attributes right (`rustc_lib`, `stdlib_linkflags`, the sysroot, `channel`) is the main
+   implementation risk, and a mismatch in flags changes antt's build ID and its proof cache.
 1. **Completeness of the inventory.** Two hashes already live outside the lockfile (Rust toolchain archives,
    `tinyjson`); `remote_coverage_tools`, the kotlin and pypi files and the remote JDK are unknowns. Only the recording
    run settles them, and it has to be repeated on every upstream bump.

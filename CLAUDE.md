@@ -16,6 +16,7 @@ before pushing to `main`. The default shell carries the SDK and so needs the com
 | `packages/toolchain.nix` | Rust nightly read from upstream `antt/rust-toolchain.toml` + musl   |
 | `packages/rattle-sdk*`   | The SDK: compiler, source tree, `bazel` wrapper, project template   |
 | `packages/bazel-*.nix`   | Offline Bazel: repository cache, Rust toolchain, workspace, tools   |
+| `packages/upstream-*`    | What upstream's `MODULE.bazel` says about Rust, read at evaluation  |
 | `checks/`                | One file per check; exposed as `checks.x86_64-linux.<name>`         |
 | `treefmt.nix`            | `nix fmt` configuration                                             |
 | `.github/workflows/`     | CI: evaluation, lint and cheap checks only                          |

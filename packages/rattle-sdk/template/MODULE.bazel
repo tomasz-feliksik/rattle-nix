@@ -2,10 +2,9 @@
 
 bazel_dep(name = "rattle")
 
-# Rattle's MODULE.bazel registers its Rust toolchain only where Rattle is the
-# root module. Naming the toolchain hub here lets the SDK's `bazel` point it at
-# the Nix nightly; without it, rules_rust would use its default stable Rust.
+# rules_rust reads toolchain settings only from the root module, so the SDK
+# appends Rattle's rust.toolchain call below, verbatim: the project then names
+# the nightly, edition and rustc flags Rattle itself does, with any Bazel. The
+# SDK's `bazel` replaces that toolchain's repository with the same release,
+# patched to run on NixOS.
 bazel_dep(name = "rules_rust", version = "0.74.0")
-
-rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
-use_repo(rust, "rust_toolchains")

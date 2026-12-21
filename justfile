@@ -71,6 +71,10 @@ test-antt:
 bazel-deps-update:
     python3 -I scripts/update-bazel-deps.py "$(nix eval --raw .#rattle.src)" packages/bazel-deps.json
 
+# Bazel's Rust toolchain, autoPatchelfed, compiles and runs a program in the Nix sandbox
+test-bazel-rust-toolchain:
+    nix build -L --no-link .#checks.{{ SYSTEM }}.bazel-rust-toolchain
+
 # Offline Bazel analysis of upstream's smoke targets in the Nix sandbox (milestone D)
 test-bazel-offline:
     nix build -L --no-link .#checks.{{ SYSTEM }}.bazel-offline

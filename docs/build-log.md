@@ -187,3 +187,49 @@ Observed:
   until `chmod`.
 - Not done: upstream's full suite (`bazel test //...`, about 90 min) and `//compiler:proved`, the backend recheck, and
   an SDK user's `bazel test` outside NixOS's `/usr/bin/env` assumption (users on NixOS have it).
+
+## 2026-12-21 — the Rust toolchain, generated
+
+Replaces the hand-recorded `packages/bazel-rust-toolchain/BUILD.bazel` (165 lines, a copy of what rules_rust 0.74.0
+generated, pointed at rust-overlay's nightly) and the version/date guard added for it the same day. Prototyped in a
+scratch tree first, then built and checked in the Nix sandbox.
+
+- `packages/upstream-rust-toolchain.nix` reads, at evaluation, upstream's `rust.toolchain(…)` call verbatim, its nightly
+  (`2026-08-15`) and its six x86-64 Linux archives with upstream's sha256s (`cargo`, `clippy`, `llvm-tools`, `rust-std`,
+  `rustc`, `rustfmt`); the recording run had downloaded exactly these, under those hashes.
+- `packages/bazel-rust-toolchain.nix`: the archives by `fetchurl`, an offline `bazel fetch` in which rules_rust unpacks
+  them and writes its own BUILD file, then `autoPatchelfHook` (`0 dependencies could not be satisfied`). The generated
+  BUILD file carries upstream's settings with nothing restated here: version 1.99.0, `iso_date` 2026-08-15, edition
+  2024, `extra_rustc_flags` byte-identical, and the LLVM coverage tools the hand copy had dropped. Output 626 MiB,
+  closure 868 MiB, besides rust-overlay's toolchain, which Cargo and the bootstrap keep using.
+- The override is now
+  `--override_repository=rules_rust++rust+rust_linux_x86_64__x86_64-unknown-linux-gnu__nightly_tools` (canonical name,
+  no `@@`, accepted by Bazel 9.3.3); the hub `rust_toolchains` is rules_rust's own again. A downstream root carries
+  upstream's `rust.toolchain(…)` call instead of `use_repo(rust, "rust_toolchains")`.
+- `checks.bazel-rust-toolchain` (new): the generated `rustc` reports `1.99.0-nightly (d453bdd8f 2026-08-14)` and
+  compiles, links and runs a program in the sandbox. Mutation: the same toolchain built with `dontAutoPatchelf` → red,
+  `bin/rustc: cannot execute: required file not found`. This host has `nix-ld`, so the unpatched binary would run
+  outside the sandbox; the sandbox is the honest test.
+- `checks.bazel-offline` previously asserted the selected toolchain's name, which is now the same with or without the
+  override. It also asserts that `external/<that repository>` is a symlink to the Nix output. Mutation: override
+  filtered from the flags and the archives added to the cache, so Bazel builds its own copy → analysis succeeds, the
+  expected name is selected, and the check goes red only at the symlink test.
+- Evaluation guards in `upstream-rust-toolchain.nix`, each mutated on a two-file copy of upstream: `rust-toolchain.toml`
+  a day earlier →
+  `upstream names two nightlies: rattle/MODULE.bazel nightly/2026-08-15, antt/rust-toolchain.toml nightly-2026-08-14`;
+  `rustc` archive line removed → `no rustc or rust-std archive …`; `use_extension` line reworded →
+  `no line '…' in rattle/MODULE.bazel`; a second entry in `versions` → `expected one line matching … found 0`; unchanged
+  → `2026-08-15`, 6 archives.
+- `checks.bazel-offline`, `bazel-antt`, `rattle-smoke` and `sdk-downstream` all green against the generated toolchain,
+  494 s together (stack_test PASSED; the false contract rejected on `max-ensures-as-written`).
+- AnTT built by Bazel is byte-identical with either toolchain: `bin/antt` sha256 `5b325222b0c4…`, NAR hash
+  `sha256-YTvtk6kbvhp7RCOfyVflU2GsAL8QrkpYWmMxZmBsceY=` for both. The official `.tar.gz` release, patched, and
+  rust-overlay's `.tar.xz` of the same release compile identically.
+- Found on the way: a downstream project **without** upstream's call still analyses offline with the SDK's `bazel` and
+  selects the same repository. rules_rust's default toolchain set includes a nightly
+  (`DEFAULT_NIGHTLY_ISO_DATE = "2026-08-20"` in 0.74.0) under the same date-free canonical name, and the override
+  replaces that whole repository, BUILD file and flags included. The template keeps the call so that a project names
+  Rattle's toolchain with any Bazel, not because the SDK needs it.
+- Bazel 9.3.3 refuses an override of an apparent name nothing defines:
+  `no repository visible as '@rattle_nix_mutation_unused' from the main repository, but overridden with --override_repository`.
+  Whether a stale canonical name fails the same way was not tested; `checks.bazel-offline` covers that case either way.

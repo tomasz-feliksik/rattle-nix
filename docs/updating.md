@@ -39,22 +39,26 @@ The package version (`0-unstable-YYYY-MM-DD`) is the commit's date and follows b
 
 ## 3. The Rust toolchain
 
-`packages/toolchain.nix` follows `rust-toolchain.toml` with no edit. The Bazel copy of it does not:
-`packages/bazel-rust-toolchain/BUILD.bazel` is recorded by hand, and evaluation fails until it names the new release
-(`… does not name the Nix toolchain's release …: re-record it`).
+Nothing to edit. Upstream names its nightly twice, and each side here follows its own copy:
 
-To re-record it, let rules_rust generate its own BUILD files once, with network, in a scratch copy of the new tree
-(`nix develop .#bootstrap`, which brings a C compiler):
+- Cargo and the bootstrap: `packages/toolchain.nix` reads `antt/rust-toolchain.toml`.
+- Bazel: `packages/upstream-rust-toolchain.nix` reads the `rust.toolchain(…)` call in `rattle/MODULE.bazel` (the
+  nightly, the archives and their sha256s); `packages/bazel-rust-toolchain.nix` fetches those archives, lets rules_rust
+  unpack them and write its own BUILD file in an offline `bazel fetch`, and patches the binaries' ELF interpreter for
+  NixOS. Upstream's edition and `rustc` flags reach the build unchanged, which matters: AnTT's proof cache tells builds
+  apart by their build IDs.
 
-```bash
-bazel build --nobuild //tests/programs/cat
-ls "$(bazel info output_base)/external/" | grep rust
-```
+Evaluation fails, naming both, if the two nightlies differ (`upstream names two nightlies: …`): Cargo's AnTT and Bazel's
+would then come from different compilers. That is upstream's inconsistency to resolve, not this repository's.
 
-Take the toolchain repository's `BUILD.bazel` (the `…x86_64-unknown-linux-gnu__nightly_tools` one) and the hub's
-`toolchain()` registration (from the `rust_toolchains` repository), then reapply the differences the file's header
-lists: no `llvm-tools` component, and paths into the Nix toolchain. Keep `extra_rustc_flags` byte-identical to
-upstream's `MODULE.bazel`: AnTT's proof cache tells builds apart by their build IDs.
+Two things can still need a hand:
+
+- `bazelRustToolchain.repoName`, the canonical name rules_rust gives the generated repository
+  (`rules_rust++rust+rust_linux_x86_64__x86_64-unknown-linux-gnu__nightly_tools`), changes if upstream moves rules_rust
+  to a version that names it differently, or leaves the nightly channel. `checks.bazel-offline` fails then: it requires
+  that exact repository to be the selected toolchain and to come from the Nix store.
+- `autoPatchelfHook` reports any shared library the new release needs that Nix does not provide
+  (`… could not be satisfied`), and fails the build; add it to `buildInputs`.
 
 ## 4. Bazel's offline inputs
 
@@ -96,9 +100,9 @@ Each is in place for a measured reason (see `build-log.md`); none patches upstre
 | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | `patchShebangs` on upstream's tree                           | Its scripts start with `#!/bin/bash`, absent on NixOS and in the sandbox                      | Upstream uses `#!/usr/bin/env bash` (still absent in the sandbox) |
 | Bazel 9.3.3 for upstream's 9.3.1 (`USE_BAZEL_VERSION`)       | nixpkgs ships 9.3.3; nixpkgs' launcher refuses a mismatched `.bazelversion`                   | nixpkgs and upstream agree                                        |
-| `--override_repository=rust_toolchains=…`                    | rules_rust downloads a glibc rustc that cannot run on NixOS, and needs network                | Never, while the build is offline                                 |
+| `--override_repository=<rules_rust's nightly repository>=…`  | rules_rust's own rustc expects `/lib64/ld-linux-x86-64.so.2`; the Nix one is autoPatchelfed   | rules_rust can run on NixOS unpatched                             |
 | `--spawn_strategy=processwrapper-sandbox` (sandboxed checks) | Bazel's `linux-sandbox` cannot mount `/sys` inside the Nix sandbox                            | Bazel or Nix allows that mount                                    |
 | `packages/bazel-tools.nix` (`rattle-smoke` only)             | Bazel's test wrapper starts with `#!/usr/bin/env bash`; the Nix sandbox has no `/usr/bin/env` | Bazel's embedded scripts stop assuming `/usr/bin/env`             |
-| Downstream `use_repo(rust, "rust_toolchains")`               | Rattle's toolchain settings apply only where Rattle is the root module                        | Rattle registers its toolchain for downstream roots               |
+| Downstream copy of upstream's `rust.toolchain(…)` call       | rules_rust reads toolchain settings only from the root module                                 | rules_rust takes a dependency's settings for downstream roots     |
 | Upstream's lockfile seeds a downstream project               | Without it, Bazel downloads each module's `metadata.json`, which cannot be pinned             | Bazel resolves from the repository cache alone                    |
 | SDK copies the repository cache to `~/.cache/rattle-sdk/`    | Bazel 9 locks its repository cache, so a read-only store path fails                           | Bazel can read a cache it cannot write                            |

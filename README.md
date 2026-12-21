@@ -99,8 +99,10 @@ The SDK's `bazel` adds its settings through an rc file of its own, so a project 
 edit when the SDK changes:
 
 - `--override_module=rattle=$RATTLE_SDK/rattle`: the project's `MODULE.bazel` names `rattle` with a bare `bazel_dep`;
-- the Rust toolchain from Nix and the nightly channel (the project's `MODULE.bazel` keeps the `use_repo` line that makes
-  this possible);
+- the Rust toolchain: rules_rust's own repository for upstream's nightly, generated offline and patched to run on NixOS,
+  and the nightly channel. The template's `MODULE.bazel` also carries upstream's `rust.toolchain(…)` call, because
+  rules_rust reads toolchain settings only from the root module: the project then names the same toolchain with any
+  Bazel;
 - `--repository_cache` pointing at a copy of every module, crate and archive the build fetches, made once per SDK
   version under `~/.cache/rattle-sdk/` (about 110 MB): Bazel locks its cache, so it cannot stay read-only in the store.
 
@@ -134,7 +136,6 @@ upstream's tree at the locked revision.
 | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `nix develop` starts a 3-hour build                                      | The default shell carries the SDK, so it needs the compiler. `nix develop .#ci` or `.#bootstrap` need none                                                      |
 | A Bazel build tries to download something                                | The project has no `MODULE.bazel.lock`: copy `$RATTLE_SDK/template/MODULE.bazel.lock` in. Or it depends on a module the SDK does not carry, which needs network |
-| `no repository visible as '@rust_toolchains'`                            | The project's `MODULE.bazel` lacks the `bazel_dep` on rules_rust and its `use_repo` lines: see `$RATTLE_SDK/template/MODULE.bazel`                              |
 | `could not acquire lock on repo contents cache`                          | `--repository_cache` points into the read-only store. Use the SDK's `bazel`, which copies it                                                                    |
 | Inside a Nix build: `"mount /sys": No such file or directory`            | Bazel's `linux-sandbox` cannot run in the Nix sandbox: pass `--spawn_strategy=processwrapper-sandbox`                                                           |
 | Inside a Nix build: `execvp(…test-setup.sh…): No such file or directory` | Bazel's test wrapper needs `/usr/bin/env`: override `@bazel_tools` with `packages.bazelTools`, as `checks.rattle-smoke` does                                    |
