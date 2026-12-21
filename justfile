@@ -66,6 +66,14 @@ test: test-toolchain
 test-antt:
     nix build -L --no-link .#checks.{{ SYSTEM }}.antt
 
+# Regenerate packages/bazel-deps.json from the locked upstream source (needs network)
+bazel-deps-update:
+    python3 -I scripts/update-bazel-deps.py "$(nix eval --raw .#rattle.src)" packages/bazel-deps.json
+
+# Offline Bazel analysis of upstream's smoke targets in the Nix sandbox (milestone D)
+test-bazel-offline:
+    nix build -L --no-link .#checks.{{ SYSTEM }}.bazel-offline
+
 check: lint test
 
 # ==============================================================================

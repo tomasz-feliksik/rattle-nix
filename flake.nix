@@ -41,6 +41,11 @@
     toolchain = pkgs.callPackage ./packages/toolchain.nix {inherit rattle-src;};
     antt = pkgs.callPackage ./packages/antt.nix {inherit toolchain rattle-src version;};
     rattle = pkgs.callPackage ./packages/rattle.nix {inherit toolchain antt rattle-src version;};
+
+    # Milestone D: Bazel, offline. docs/bazel-offline-deps.md is the design.
+    bazel = pkgs.callPackage ./packages/bazel.nix {};
+    bazelRepositoryCache = pkgs.callPackage ./packages/bazel-deps.nix {};
+    bazelRustToolchain = pkgs.callPackage ./packages/bazel-rust-toolchain.nix {inherit toolchain;};
     treefmt = treefmt-nix.lib.evalModule pkgs ./treefmt.nix;
 
     # Shell tiers: what CI needs, then what an editor session adds.
@@ -67,7 +72,7 @@
     formatter.${system} = treefmt.config.build.wrapper;
 
     packages.${system} = {
-      inherit toolchain antt rattle;
+      inherit toolchain antt rattle bazel bazelRepositoryCache bazelRustToolchain;
       # Compiler users need no Bazel: the default is the bootstrapped compiler.
       default = rattle;
     };
@@ -75,6 +80,9 @@
     checks.${system} = {
       toolchain = pkgs.callPackage ./checks/toolchain.nix {inherit toolchain rattle-src;};
       antt = pkgs.callPackage ./checks/antt.nix {inherit antt;};
+      bazel-offline = pkgs.callPackage ./checks/bazel-offline.nix {
+        inherit bazel bazelRepositoryCache bazelRustToolchain rattle-src;
+      };
     };
 
     devShells.${system} = {

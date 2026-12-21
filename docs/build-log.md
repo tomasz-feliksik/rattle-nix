@@ -59,3 +59,34 @@ Observed:
   identical to the first build (exit 0, no "may not be deterministic"). The detector was proven able to fail: the same
   command on a derivation writing `date +%N` exits 1 with `output … differs`. This is same-machine evidence only; a
   rebuild on a second machine is still needed before claiming reproducibility.
+
+## 2026-12-21 — milestone D, part 1: Bazel offline (analysis only)
+
+`checks.bazel-offline` passes: in the Nix sandbox, with no network, Bazel 9.3.3 analyses upstream's
+`//tests/programs/cat` and `//tests/runner/stack:stack_test` with `--lockfile_mode=error`:
+`Analyzed 2 targets (174 packages loaded, 7991 targets configured)`. Nothing is compiled (`--nobuild`), and
+`build/rattle` is a placeholder, so this proves the offline inputs, not the SDK.
+
+Observed:
+
+- `scripts/update-bazel-deps.py` wrote `packages/bazel-deps.json`: 262 files (197 registry files, 29 module archives, 20
+  registry patches, 15 antt crates, tinyjson), every hash taken from upstream (`MODULE.bazel.lock`, each `source.json`'s
+  `integrity`, `antt/Cargo.lock`, rules_rust's `TINYJSON_KWARGS`). All 29 `source.json` files name a single `url`, so
+  each canonical ID is that URL.
+- Recording run, with network, into an empty repository cache: both targets analysed, using 240 cached files. Compared
+  with the list: 6 files fetched but not listed, all rules_rust's own nightly archives (3–141 MB, no canonical-ID
+  marker), which the flake replaces; 28 listed but not fetched (15 archives, 13 patches: transitive modules such as
+  abseil, googletest, rules_jvm_external that these targets never load). The unused ones are kept so other targets
+  resolve too. The recording needed a C compiler on `PATH` (`rules_cc`'s `local_config_cc`); in the sandbox stdenv
+  provides it.
+- The `rust_toolchains` hub is replaced with `--override_repository` by `packages/bazel-rust-toolchain`: the BUILD file
+  rules_rust 0.74.0 generated in the recording run, minus the llvm-tools targets (`llvm_cov`, `llvm_profdata`,
+  `llvm_lib` set to `None`: the Nix toolchain has no llvm-tools component, so coverage is unavailable), with upstream's
+  `extra_rustc_flags` unchanged, over `bin/` and `lib/` of `packages.toolchain`. Toolchain resolution selects
+  `@@rules_rust++rust+rust_toolchains//:rust_toolchain`; the check asserts it.
+- `rattle/bazel/*.sh` and the test scripts start with `#!/bin/bash`; the check runs `patchShebangs` on its copy.
+- Mutation checks, both red, both restored to green: without `--override_repository`, analysis fails because
+  `…x86_64-unknown-linux-gnu__nightly_tools` cannot be fetched; without the `id-<sha256(url)>` markers, Bazel ignores
+  the cached `rules_rust-0.74.0.tar.gz` and tries to download it from GitHub — confirming
+  [bazel-offline-deps.md](bazel-offline-deps.md) § 4.
+- Not yet run: building any target, the SDK, a downstream project.
