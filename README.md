@@ -11,12 +11,12 @@ inputs are present. The implementation plan is [docs/implementation-brief.md](do
 
 ## Status
 
-| Milestone | Output                                                | State                                                                    |
-| --------- | ----------------------------------------------------- | ------------------------------------------------------------------------ |
-| A         | `packages.x86_64-linux.toolchain`, `checks.toolchain` | Built and passing — see [docs/build-log.md](docs/build-log.md)           |
-| B         | `packages.x86_64-linux.antt`, `checks.antt`           | Built; `checks.antt` passing                                             |
-| C         | `packages.x86_64-linux.rattle` (full bootstrap)       | Derivation written; first build running                                  |
-| D         | `packages.x86_64-linux.rattle-sdk`, SDK dev shell     | Offline Bazel analysis passing (`checks.bazel-offline`); SDK not started |
+| Milestone | Output                                                | State                                                           |
+| --------- | ----------------------------------------------------- | --------------------------------------------------------------- |
+| A         | `packages.x86_64-linux.toolchain`, `checks.toolchain` | Built and passing — see [docs/build-log.md](docs/build-log.md)  |
+| B         | `packages.x86_64-linux.antt`, `checks.antt`           | Built; `checks.antt` passing                                    |
+| C         | `packages.x86_64-linux.rattle` (full bootstrap)       | Built; stages 4 and 5 equal (2 h 47 min on 32 threads)          |
+| D         | `packages.x86_64-linux.rattle-sdk`, SDK dev shell     | Offline Bazel: analysis and AnTT build passing; SDK not started |
 
 Upstream baseline: `anthropics/rattle` at `3237c1496bb7566637d2bacf51c67d8c984d4e56`, pinned in `flake.nix`.
 

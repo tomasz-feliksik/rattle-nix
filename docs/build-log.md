@@ -118,3 +118,31 @@ Observed:
 - Mutation check: without the `use_repo` line the check is red (`no repository visible as '@rust_toolchains'`).
   Restored, green. The selected-toolchain assertion has not itself been seen to fail: offline, any other toolchain fails
   earlier on its download. It stays as a guard for a cache that ever carries those archives.
+
+## 2026-12-21 — milestone C: full bootstrap
+
+`nix build .#rattle` succeeded on the first run: `rc=0`, 10,010 s wall time (build phase 2 h 46 min 38 s) on a Ryzen 9
+5950X (32 threads, 125 GiB). Upstream's own check printed `Stages 4 and 5 are equal.` and the derivation's `postFixup`
+`cmp` of the installed binary passed.
+
+| Stage                               | Started  | Took       |
+| ----------------------------------- | -------- | ---------- |
+| 0 — AnTT (Cargo, musl)              | 19:41:42 | 12 min     |
+| 1 — reference compiler, run by AnTT | 19:53:47 | 1 h 30 min |
+| 2 — first self-build                | 21:23:40 | 51 min     |
+| 3                                   | 22:14:36 | 11 min     |
+| 4                                   | 22:25:15 | 2 min      |
+| 5                                   | 22:27:09 | 1 min      |
+
+Observed:
+
+- Output `/nix/store/fbzbqkcgsy7ga5yngi85xfv17aasf1p0-rattle-0-unstable-2026-12-17`: `bin/rattle`, sha256
+  `d1f3a4fe775e090cf5aea9930d5a35e694679372661772f3e90e0321d9f6937f` (matching the hash the bootstrap printed for
+  `build/rattle`), 112 MB, static-pie, not stripped. Its closure is itself alone (106.7 MiB). `rattle --help` prints the
+  step list and exits 0.
+- Stage 1 printed `11 functions aren't compiled, and overflow if they are called`; upstream's README calls this note
+  harmless.
+- CPU use is low after stage 1's MIR batches: `bootstrap/steps.sh` compiles crates in dependency order, each waiting on
+  the previous crate's interface (2–3 processes at a time), and only the optimisation pass fans out to `nproc`.
+- Peak memory was not measured. System-wide use was about 82 GiB during stage 1 with other work on the machine.
+- Not yet done: a determinism rebuild (`--rebuild`) and a second machine.
