@@ -55,3 +55,7 @@ Observed:
   s, the whole run 348 s; the closing `antt-core` pass ("the check with no elaborator") exited 0. Axioms used:
   `Prim.Axiom.lem` and `Prim.Axiom.ac`, both declared in upstream's project file. Run by hand, not a flake check: it
   reads 343 MB of sources and needs tens of GB of RAM.
+- Determinism on one machine: `nix build --rebuild .#antt` rebuilt AnTT from scratch (832 s) and found the output
+  identical to the first build (exit 0, no "may not be deterministic"). The detector was proven able to fail: the same
+  command on a derivation writing `date +%N` exits 1 with `output … differs`. This is same-machine evidence only; a
+  rebuild on a second machine is still needed before claiming reproducibility.
