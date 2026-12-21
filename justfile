@@ -1,0 +1,70 @@
+# rattle-nix — run inside the dev shell: `nix develop --command just <recipe>`.
+
+# ==============================================================================
+# Default
+# ==============================================================================
+
+[private]
+default:
+    @just --list
+
+# ==============================================================================
+# Configuration
+# ==============================================================================
+
+SYSTEM := "x86_64-linux"
+
+# ==============================================================================
+# Build & Test
+# ==============================================================================
+
+# Format every tracked file
+fmt:
+    nix fmt
+
+# Formatting gate (read-only). treefmt has no check mode and its cache cannot
+# see prettier's config file, so this formats a scratch copy of the tracked
+# tree with --no-cache and reports what would change.
+fmt-check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    work="$(mktemp -d)"
+    trap 'rm -rf "$work"' EXIT
+    git ls-files -z | xargs -0 cp --parents -P -t "$work"
+    if nix fmt -- --working-dir "$work" --no-cache --fail-on-change >/dev/null 2>&1; then
+        exit 0
+    fi
+    echo "Formatting differences — run 'just fmt' to apply:" >&2
+    git ls-files -z | while IFS= read -r -d '' f; do
+        cmp -s "$f" "$work/$f" || echo "  $f" >&2
+    done
+    exit 1
+
+# Markdown lint (read-only)
+markdown-lint:
+    markdownlint-cli2 "**/*.md"
+
+# Nix static analysis (read-only)
+nix-lint:
+    statix check .
+
+# Evaluate every output without building anything
+eval:
+    nix flake check --no-build
+
+lint: fmt-check markdown-lint nix-lint eval
+
+# Milestone A: pinned nightly links a static musl binary with rust-lld
+test-toolchain:
+    nix build -L --no-link .#checks.{{ SYSTEM }}.toolchain
+
+test: test-toolchain
+
+check: lint test
+
+# ==============================================================================
+# CI
+# ==============================================================================
+
+# Everything a CI job runs — run before pushing to main
+ci: check

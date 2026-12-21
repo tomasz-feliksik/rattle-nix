@@ -1,0 +1,81 @@
+{
+  description = "Unofficial Nix packaging for Anthropic's Rattle compiler and the AnTT proof assistant";
+
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    rust-overlay = {
+      url = "github:oxalica/rust-overlay";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    treefmt-nix = {
+      url = "github:numtide/treefmt-nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    # Upstream at an explicit revision: an update is an edit here plus
+    # `nix flake lock`, reviewed as a migration (docs/updating.md, later).
+    rattle-src = {
+      url = "github:anthropics/rattle/3237c1496bb7566637d2bacf51c67d8c984d4e56";
+      flake = false;
+    };
+  };
+
+  outputs = {
+    nixpkgs,
+    rust-overlay,
+    treefmt-nix,
+    rattle-src,
+    ...
+  }: let
+    # Upstream supports x86-64 Linux with AVX2 only.
+    system = "x86_64-linux";
+    pkgs = import nixpkgs {
+      inherit system;
+      config = {};
+      overlays = [rust-overlay.overlays.default];
+    };
+    inherit (pkgs) lib;
+
+    toolchain = pkgs.callPackage ./packages/toolchain.nix {inherit rattle-src;};
+    treefmt = treefmt-nix.lib.evalModule pkgs ./treefmt.nix;
+
+    # Shell tiers: what CI needs, then what an editor session adds.
+    ciPackages = with pkgs; [
+      just
+      git
+      markdownlint-cli2
+      statix
+    ];
+    bootstrapPackages = [
+      toolchain
+      # bootstrap.sh needs Bash >= 4.4 and GNU userland; the C compiler comes
+      # with mkShell's stdenv (mimalloc and AnTT's overflow checks need one).
+      pkgs.bashInteractive
+      pkgs.coreutils
+      pkgs.findutils
+      pkgs.diffutils
+      pkgs.gnugrep
+      pkgs.gnused
+      pkgs.gawk
+    ];
+    devPackages = [pkgs.nixd];
+  in {
+    formatter.${system} = treefmt.config.build.wrapper;
+
+    packages.${system} = {
+      inherit toolchain;
+    };
+
+    checks.${system} = {
+      toolchain = pkgs.callPackage ./checks/toolchain.nix {inherit toolchain rattle-src;};
+    };
+
+    devShells.${system} = {
+      ci = pkgs.mkShell {packages = ciPackages;};
+      # Working on the bootstrap itself, before any Rattle exists.
+      bootstrap = pkgs.mkShell {packages = ciPackages ++ bootstrapPackages;};
+      # Until the SDK lands (milestone D), the default shell is the bootstrap
+      # shell plus editor tooling; it then becomes the SDK-backed shell.
+      default = pkgs.mkShell {packages = ciPackages ++ bootstrapPackages ++ devPackages;};
+    };
+  };
+}

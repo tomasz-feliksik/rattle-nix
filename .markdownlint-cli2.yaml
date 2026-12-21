@@ -1,0 +1,10 @@
+config:
+  .markdownlint.yaml: true
+globs:
+  - "**/*.md"
+ignores:
+  - .git
+  - .direnv
+  # `nix build` result links point into the store; markdownlint would follow them.
+  - result
+  - result-*

@@ -1,0 +1,22 @@
+# Evaluation, formatting, lint and the toolchain smoke test only. The Rattle
+# bootstrap needs 4–6 hours on 12 cores and 32 GiB RAM, which hosted runners
+# cannot provide; full builds run locally or on a self-provisioned builder
+# (README § Building).
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - run: nix develop .#ci --command just check
