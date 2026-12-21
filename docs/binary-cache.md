@@ -43,9 +43,13 @@ upstream's own Bazel setup. That path is not tested here: this machine runs NixO
    the `justfile`, nothing else), public, signing managed by Cachix. Keep `cache.nixos.org` as an upstream, so pushes
    skip nixpkgs' paths.
 1. **Note its public key**, `rattle-nix.cachix.org-1:…`, from the cache's page. Users need it (§ Using the cache).
-1. **Create an auth token** with write access to that cache only.
+1. **Create an auth token** with write access to that cache only, and store it in sops: `nixos-desktop-configurations`
+   declares `cachix-auth-token` in `secrets/tomasz-secrets.yaml` (a placeholder until then;
+   `sops secrets/tomasz-secrets.yaml` replaces it). After a switch it is `/run/secrets/tomasz-cachix-auth-token`, and
+   every interactive shell exports it as `CACHIX_AUTH_TOKEN`, which `just cache-push` reads.
 1. **On GitHub**, in the repository's settings:
-   - secret `CACHIX_AUTH_TOKEN`: the token;
+   - secret `CACHIX_AUTH_TOKEN`: the same token, from the sops copy without it touching a command line:
+     `gh secret set CACHIX_AUTH_TOKEN --repo tomasz-feliksik/rattle-nix < /run/secrets/tomasz-cachix-auth-token`;
    - Actions → General → fork pull request workflows: require approval for all outside collaborators;
    - after the runner is active (next step), variable `RATTLE_RUNNER` = `true`. Until then `.github/workflows/cache.yml`
      skips its job, so nothing queues for a runner that does not exist.
