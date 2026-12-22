@@ -1,8 +1,8 @@
 # Sharing the builds: Cachix and release downloads
 
 **Status (2026-12-22): the cache exists and is empty.** `rattle-nix.cachix.org` is public, signed by Cachix with the key
-below. The recipes, the workflow and the release output are tested as far as they can be without the tokens; the tokens,
-the runner and the first push are still to do (§ Setting up). The README describes the cache once it serves real paths.
+below; its push token is in sops and in the GitHub environment `cachix`. Still to do (§ Setting up): the runner, and the
+first push. The README describes the cache once it serves real paths.
 
 Two channels, for two kinds of user:
 
@@ -94,7 +94,8 @@ commit no remote branch contains, so the cache only ever holds what a public com
 under `.gc-roots/` (a scheduled `nix-gc` removed unrooted outputs mid-session here, 2026-12-22), pushes, then reads each
 top-level path back from `https://rattle-nix.cachix.org`.
 
-**A release**, after the compiler has been reproduced (README, Trust assumptions):
+**A release**, once the owner accepts the reproducibility evidence (README, Trust assumptions): so far one machine has
+built the compiler twice with identical output (2026-12-22), and no second machine has built it:
 
 ```bash
 nix develop .#ci --command just release-assets   # same guards as cache-push

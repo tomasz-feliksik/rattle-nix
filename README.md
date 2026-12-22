@@ -131,8 +131,8 @@ upstream's tree at the locked revision.
 - **What a proof means.** The `rattle` executable checks proofs itself, and it is not verified: it links AnTT and musl
   (upstream's README). Upstream's independent recheck of the backend's proofs with AnTT alone has not been run here.
 - **Upstream's own caveat.** Rattle is an unaudited, unmaintained research preview, and this packaging is unofficial.
-- **Reproducibility.** One machine so far: a second build of the same derivation on it is pending, and no second machine
-  has built it.
+- **Reproducibility.** On one machine: a second, independent build of the compiler (`nix build --rebuild .#rattle`,
+  2026-12-22) produced the same output, byte for byte, and the same binary hash. No second machine has built it yet.
 
 ## Troubleshooting
 

@@ -263,3 +263,33 @@ Everything that needs no account, as `docs/binary-cache.md` describes; the cache
   the SDK tree 666 MiB, the compiler 107 MiB, AnTT 61 MiB, 262 Bazel dependency files about 110 MiB.
 - Cachix's documentation (read through Context7): `cachix push` walks the runtime closure and uploads only what the
   cache and its upstreams lack, cache.nixos.org included when configured as an upstream.
+
+## 2026-12-22 — the compiler, rebuilt: deterministic on one machine
+
+- `nix build -L --rebuild --no-link .#rattle`, started 22:31 on 2026-12-21, exit 0 after 12,570 s (build phase 3 h 29
+  min). Stages: 0 at 22:31, 1 at 22:45, 2 at 00:55, 3 at 01:47, 4 at 01:57, 5 at 01:59; `Stages 4 and 5 are equal`. The
+  bootstrap printed `d1f3a4fe775e090cf5aea9930d5a35e694679372661772f3e90e0321d9f6937f` for `build/rattle`, the first
+  build's hash. `--rebuild` compared the whole output with the first build and found no difference. The path is
+  `/nix/store/fbzbqkcgsy7ga5yngi85xfv17aasf1p0-rattle-0-unstable-2026-12-17`, NAR
+  `sha256-YKBzgdrYj4X3WgUnWwsvCvxV+tXHkW1BnWF6ou64jwc=`, 111,878,464 bytes.
+- The detector can fail: a `runCommand` writing 16 bytes of `/dev/urandom`, built then rebuilt with `--rebuild` → exit
+  1, `may not be deterministic: output … differs`.
+- It ran beside other work (the AnTT and SDK rebuilds, the checks), which made stage 1 slower than the first build's.
+- Still not done: a build on a second machine.
+
+## 2026-12-22 — the Cachix cache and its token
+
+- `rattle-nix.cachix.org` created by the owner: public, Cachix-managed signing, cache.nixos.org as upstream. Its API
+  serves `rattle-nix.cachix.org-1:sOEoRj4v0NaSBUCUK3UCXZRjPz0RRXQukqbLKu60RQA=`, the key from the cache page;
+  priority 41. Empty so far.
+- The push token is per-cache, read/write. Its copy of record is `cachix-auth-token` in `nixos-desktop-configurations`
+  `secrets/tomasz-secrets.yaml` (branch `feat/htgr-github-runner-rattle-nix`), exported as `CACHIX_AUTH_TOKEN` in
+  interactive shells after a switch. `sops set --value-stdin` takes JSON only (a raw value or a trailing newline:
+  `Value for --set is not valid JSON`), so the clipboard goes through `jq -Rs`; tested with a throwaway age key.
+- GitHub: the token is a secret of the environment `cachix`, which only `main` may deploy to, and `cache.yml` names it.
+  It was first set as a repository secret and moved: a repository secret reaches a workflow pushed to, or dispatched on,
+  any branch. Copied sops → `gh secret set --env` on stdin, then the repository copy deleted; the repository now holds 0
+  secrets. Fork pull requests need approval every time (`all_external_contributors`; it was `first_time_contributors`).
+  `main` has no branch protection.
+- The runner (drafted, not switched) is not a trusted Nix user: blaszak's `trusted-users` is `root` and `tomasz`, so a
+  job there cannot import a forged store path for a later push to sign.
