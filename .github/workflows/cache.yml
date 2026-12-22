@@ -27,6 +27,11 @@ jobs:
   cache:
     if: vars.RATTLE_RUNNER == 'true' && github.repository == 'tomasz-feliksik/rattle-nix'
     runs-on: [self-hosted, rattle-nix]
+    # The Cachix token is a secret of the environment "cachix", which only
+    # main may deploy to: a workflow pushed to any other branch, or dispatched
+    # on one, is refused the token. A repository-level secret would reach
+    # them all.
+    environment: cachix
     timeout-minutes: 480
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

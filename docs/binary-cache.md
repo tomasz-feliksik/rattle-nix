@@ -50,9 +50,22 @@ upstream's own Bazel setup. That path is not tested here: this machine runs NixO
    then; `sops secrets/tomasz-secrets.yaml` replaces it). After a switch it is `/run/secrets/tomasz-cachix-auth-token`,
    and every interactive shell exports it as `CACHIX_AUTH_TOKEN`, which `just cache-push` reads.
 1. **On GitHub**, in the repository's settings:
-   - secret `CACHIX_AUTH_TOKEN`: the same token, from the sops copy without it touching a command line:
-     `gh secret set CACHIX_AUTH_TOKEN --repo tomasz-feliksik/rattle-nix < /run/secrets/tomasz-cachix-auth-token`;
-   - Actions → General → fork pull request workflows: require approval for all outside collaborators;
+   - environment `cachix`, deployment branches restricted to `main` (done 2026-12-22). The token is a secret of this
+     environment, never of the repository: `cache.yml` names the environment, so only a run on `main` receives it, while
+     a repository secret would reach a workflow pushed to, or dispatched on, any branch. Anything pushed with the token
+     is signed with the cache's key, so a stolen token could plant a binary under a path not yet pushed; revoking stops
+     new uploads but recalls nothing;
+   - its secret `CACHIX_AUTH_TOKEN` (done 2026-12-22), from the sops copy without the value touching a command line; the
+     repository holds no secret of that name:
+
+     ```bash
+     sops -d --extract '["cachix-auth-token"]' secrets/tomasz-secrets.yaml |
+       gh secret set CACHIX_AUTH_TOKEN --env cachix --repo tomasz-feliksik/rattle-nix
+     ```
+
+   - Actions → General → fork pull request workflows: require approval for all external contributors (done 2026-12-22;
+     the default approves only a first-time contributor, after which a fork's pull request could rewrite a workflow to
+     run on the self-hosted runner);
    - after the runner is active (next step), variable `RATTLE_RUNNER` = `true`. Until then `.github/workflows/cache.yml`
      skips its job, so nothing queues for a runner that does not exist.
 1. **The runner**: a self-hosted runner labelled `rattle-nix`, on a machine with Nix, `big-parallel` and about 32 GiB.
