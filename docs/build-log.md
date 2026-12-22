@@ -349,3 +349,13 @@ found the gaps below. Each new guard was broken on purpose once.
   `rattle-0-unstable-2026-12-17-x86_64-linux-notices.tar.gz`; `SHA256SUMS` and `PROVENANCE.md` were replaced to list it.
   Built at `cf582db`, which `PROVENANCE.md` now names; the tag stays on `460a856`. The binary, `LICENSE` and `NOTICE`
   are byte-identical to the first upload. Downloaded back: `sha256sum -c` OK for all four files.
+
+## 2026-12-22 — the first job on the self-hosted runner
+
+- Branches merged (`c67d73c`), `RATTLE_RUNNER` set, `cache.yml` dispatched: run 51047193173 succeeded. The host's guard
+  admitted it, `just check-full` passed in 4 s (everything was built already), nothing needed pushing, and all 322 paths
+  matched. The runner registered again afterwards, and the four published outputs are rooted outside its checkout.
+- The comparison took 421 s there against 8 s by hand. For a path the queried cache lacks, Nix also asks every cache the
+  machine is configured with, two of them on the LAN, which the runner may not reach: 5 s timeouts per miss. The script
+  now passes `--option substituters ""`. Measured in a transient unit with the runner's network limits and an empty
+  lookup cache; a wrong key and an unpushed path still fail.
