@@ -3,9 +3,13 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    # What the compiler is built with, at an explicit revision: any change to it
+    # costs a three-hour bootstrap, so `nix flake update` must not move it.
+    # When to move it: docs/updating.md.
+    nixpkgs-bootstrap.url = "github:NixOS/nixpkgs/23bf3288d87fd6d46b0f2ef6e7050b770839f5d6";
     rust-overlay = {
       url = "github:oxalica/rust-overlay";
-      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.nixpkgs.follows = "nixpkgs-bootstrap";
     };
     treefmt-nix = {
       url = "github:numtide/treefmt-nix";
@@ -22,6 +26,7 @@
   outputs = {
     self,
     nixpkgs,
+    nixpkgs-bootstrap,
     rust-overlay,
     treefmt-nix,
     rattle-src,
@@ -32,6 +37,13 @@
     pkgs = import nixpkgs {
       inherit system;
       config = {};
+      overlays = [];
+    };
+    # The compiler, AnTT, their toolchain and notices come from this set alone:
+    # nothing taken from `pkgs` may reach them.
+    bootstrapPkgs = import nixpkgs-bootstrap {
+      inherit system;
+      config = {};
       overlays = [rust-overlay.overlays.default];
     };
     inherit (pkgs) lib;
@@ -39,12 +51,12 @@
     # Upstream has no releases; the version is the locked commit's date.
     version = "0-unstable-${lib.substring 0 4 rattle-src.lastModifiedDate}-${lib.substring 4 2 rattle-src.lastModifiedDate}-${lib.substring 6 2 rattle-src.lastModifiedDate}";
 
-    toolchain = pkgs.callPackage ./packages/toolchain.nix {inherit rattle-src;};
-    antt = pkgs.callPackage ./packages/antt.nix {inherit toolchain rattle-notices rattle-src version;};
+    toolchain = bootstrapPkgs.callPackage ./packages/toolchain.nix {inherit rattle-src;};
+    antt = bootstrapPkgs.callPackage ./packages/antt.nix {inherit toolchain rattle-notices rattle-src version;};
     # Third-party licence texts, shipped inside `rattle` and `antt`.
-    rattle-notices = pkgs.callPackage ./packages/rattle-notices.nix {inherit toolchain antt rattle-src version;};
-    rattle-bootstrap = pkgs.callPackage ./packages/rattle-bootstrap.nix {inherit toolchain antt rattle-src version;};
-    rattle = pkgs.callPackage ./packages/rattle.nix {inherit rattle-bootstrap rattle-notices;};
+    rattle-notices = bootstrapPkgs.callPackage ./packages/rattle-notices.nix {inherit toolchain antt rattle-src version;};
+    rattle-bootstrap = bootstrapPkgs.callPackage ./packages/rattle-bootstrap.nix {inherit toolchain antt rattle-src version;};
+    rattle = bootstrapPkgs.callPackage ./packages/rattle.nix {inherit rattle-bootstrap rattle-notices;};
 
     # Milestone D: Bazel, offline. docs/bazel-offline-deps.md is the design.
     bazel = pkgs.callPackage ./packages/bazel.nix {};
