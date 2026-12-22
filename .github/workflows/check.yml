@@ -1,7 +1,7 @@
 # Evaluation, formatting, lint and the toolchain smoke test only. The Rattle
 # bootstrap needs 4–6 hours on 12 cores and 32 GiB RAM, which hosted runners
 # cannot provide; full builds run locally or on a self-provisioned builder
-# (README § Building).
+# (README § What runs where).
 name: check
 
 on:

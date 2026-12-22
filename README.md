@@ -72,9 +72,9 @@ nix develop github:tomasz-feliksik/rattle-nix              # the SDK shell
 ### Without Nix
 
 Each [release](https://github.com/tomasz-feliksik/rattle-nix/releases) carries the compiler as one static executable,
-with upstream's `LICENSE` and `NOTICE`, `SHA256SUMS`, and `PROVENANCE.md`, which names the upstream and rattle-nix
-commits it was built from and the command that rebuilds it. One release per upstream pin; the first is
-`rattle-0-unstable-2026-12-17`.
+with upstream's `LICENSE` and `NOTICE`, the licences of everything linked into it (`…-notices.tar.gz`), `SHA256SUMS`,
+and `PROVENANCE.md`, which names the upstream and rattle-nix commits it was built from and the command that rebuilds it.
+One release per upstream pin; the first is `rattle-0-unstable-2026-12-17`.
 
 ```bash
 gh release download rattle-0-unstable-2026-12-17 --repo tomasz-feliksik/rattle-nix
@@ -82,7 +82,15 @@ sha256sum -c SHA256SUMS
 ```
 
 The compiler expects upstream's tree around it: put it at `rattle/build/rattle` in a checkout of the upstream revision
-`PROVENANCE.md` names, beside `antt/` and `x86-model/`.
+`PROVENANCE.md` names, beside `antt/` and `x86-model/`. This route has not been tested here: every check in this
+repository runs under Nix.
+
+`SHA256SUMS` sits beside the binary, so it detects a damaged download, not a replaced one. The hash of the binary in
+`rattle-0-unstable-2026-12-17`, recorded in this repository's history:
+
+```text
+d1f3a4fe775e090cf5aea9930d5a35e694679372661772f3e90e0321d9f6937f
+```
 
 ### On NixOS
 
@@ -165,6 +173,11 @@ upstream's tree at the locked revision.
 - **The binary cache.** Its contents are built on the maintainer's machine and signed by Cachix with the cache's key, so
   adding the key means trusting that machine and whoever holds the push token. To check a download rather than trust it,
   `nix build .#rattle --rebuild` builds the compiler again and fails if the result differs from the downloaded copy.
+  After each push, `just cache-verify` compares the hash and signature of every path the cache serves with the build on
+  that machine. The first push (2026-12-22) was made before publishing was limited to inputs from cache.nixos.org; the
+  machine also trusted other caches then.
+- **The release.** The owner's GitHub account can replace a release's files, and nothing signs them. The binary's hash
+  above, in git history, and a rebuild are the checks that do not depend on the release page.
 - **Reproducibility.** On one machine: a second, independent build of the compiler (`nix build --rebuild .#rattle`,
   2026-12-22) produced the same output, byte for byte, and the same binary hash. No second machine has built it yet.
 
@@ -189,12 +202,13 @@ with the reason for it and when it can go.
 
 Run every command inside a dev shell: `nix develop .#ci --command just <recipe>` needs no compiler.
 
-| Command      | What it does                                                        |
-| ------------ | ------------------------------------------------------------------- |
-| `just fmt`   | Format everything (`nix fmt`: alejandra, prettier, shfmt)           |
-| `just lint`  | Formatting gate, markdownlint, statix, `nix flake check --no-build` |
-| `just test`  | Build the checks that are cheap enough for CI                       |
-| `just check` | `lint` + `test` — what CI runs                                      |
+| Command      | What it does                                                                    |
+| ------------ | ------------------------------------------------------------------------------- |
+| `just fmt`   | Format everything (`nix fmt`: alejandra, prettier, shfmt)                       |
+| `just lint`  | Formatting gate, markdownlint, statix, actionlint, `nix flake check --no-build` |
+| `just test`  | Build the checks that are cheap enough for CI                                   |
+| `just check` | `lint` + `test` — what hosted CI runs                                           |
+| `just ci`    | `check` and every sandboxed check; before pushing to `main`                     |
 
 ### What runs where
 
@@ -213,4 +227,6 @@ everything, on a self-hosted runner, and it is off until that runner exists.
 ## Licence
 
 Apache-2.0, the same licence as upstream — see [LICENSE](LICENSE). Upstream Rattle and AnTT carry their own `LICENSE`
-and `NOTICE` files; those travel with anything redistributed from them.
+and `NOTICE` files; those travel with anything redistributed from them. The compiler also links code under other
+licences (Rust's standard library, crates, musl, LLVM's libunwind): `nix build .#rattle-notices` collects them with
+upstream's own script, and each release carries the result.

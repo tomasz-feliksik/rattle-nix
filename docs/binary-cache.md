@@ -10,18 +10,19 @@ Two channels, for two kinds of user:
 | Who                     | Gets                                                     | From                                         |
 | ----------------------- | -------------------------------------------------------- | -------------------------------------------- |
 | Nix users, on any Linux | `rattle`, `antt` and `rattle-sdk`, downloaded, not built | the Cachix cache `rattle-nix`                |
-| Users without Nix       | the compiler binary, with `LICENSE`, `NOTICE`, checksums | a GitHub release (`packages.release-assets`) |
+| Users without Nix       | the compiler binary, its licences and checksums          | a GitHub release (`packages.release-assets`) |
 
 ## What is published
 
-**The cache** holds the runtime closures of `rattle`, `antt` and `rattle-sdk` (`just cache-push`), minus what
-cache.nixos.org already serves: Cachix uploads only paths missing from the cache and its upstreams. What is left is this
-flake's own outputs and their inputs nobody else caches: the compiler, AnTT, the SDK tree, the Bazel repository cache
-and every file in it, and the patched Bazel Rust toolchain. Measured 2026-12-22 at upstream `3237c14`: 321 paths in the
-three closures, 50 of them (874 MiB) on cache.nixos.org, leaving 271 paths and 1.77 GiB of NAR for this cache, before
-Cachix's compression: the Rust toolchain 829 MiB, the SDK tree with upstream's source 666 MiB, the compiler 107 MiB,
-AnTT 61 MiB, 262 Bazel dependency files about 110 MiB. Each upstream bump adds a similar set; check it against the
-plan's storage limit and retention settings.
+**The cache** holds the runtime closures of `rattle`, `antt`, `rattle-sdk` and `rattle-notices` (the licences of what
+the compiler links; from the next push on), as `just cache-push` sends them, minus what cache.nixos.org already serves:
+Cachix uploads only paths missing from the cache and its upstreams. What is left is this flake's own outputs and their
+inputs nobody else caches: the compiler, AnTT, the SDK tree, the Bazel repository cache and every file in it, and the
+patched Bazel Rust toolchain. Measured 2026-12-22 at upstream `3237c14`: 321 paths in the three closures, 50 of them
+(874 MiB) on cache.nixos.org, leaving 271 paths and 1.77 GiB of NAR for this cache, before Cachix's compression: the
+Rust toolchain 829 MiB, the SDK tree with upstream's source 666 MiB, the compiler 107 MiB, AnTT 61 MiB, 262 Bazel
+dependency files about 110 MiB. Each upstream bump adds a similar set; check it against the plan's storage limit and
+retention settings.
 
 Store paths must match exactly for a download to happen. A user's flake that makes this one follow its own nixpkgs
 (`inputs.nixpkgs.follows`) changes every hash and builds from source; the README's NixOS example leaves nixpkgs
@@ -33,6 +34,9 @@ unfollowed for this reason.
   `allowedReferences = []`, so it fails to build if any file names a store path (mutation-checked: adding a dynamically
   linked binary fails with `is not allowed to refer to the following paths`);
 - `LICENSE` and `NOTICE`, upstream's: Apache-2.0 asks for both with every copy;
+- `rattle-<version>-x86_64-linux-notices.tar.gz` (`packages.rattle-notices`): the licences and notices of everything
+  linked into the binary, collected by upstream's `bootstrap/notices.sh`, which says they have "to go wherever those
+  go". The release of 2026-12-22 first went out without it; it was added the same day;
 - `SHA256SUMS`, and `PROVENANCE.md`: the upstream and rattle-nix revisions, and how to rebuild and compare.
 
 A user without Nix puts the binary at `rattle/build/rattle` in a checkout of the named upstream revision and uses
@@ -49,7 +53,8 @@ upstream's own Bazel setup. That path is not tested here: this machine runs NixO
    delete caches, and this one sits in a GitHub secret and on a CI runner), and store it in sops:
    `nixos-desktop-configurations` declares `cachix-auth-token` in `secrets/tomasz-secrets.yaml` (a placeholder until
    then; `sops secrets/tomasz-secrets.yaml` replaces it). After a switch it is `/run/secrets/tomasz-cachix-auth-token`,
-   and every interactive shell exports it as `CACHIX_AUTH_TOKEN`, which `just cache-push` reads.
+   which `just cache-push` reads itself; no shell exports it on its own, so no other program is handed a token that can
+   sign.
 1. **On GitHub**, in the repository's settings:
    - environment `cachix`, deployment branches restricted to `main` (done 2026-12-22). The token is a secret of this
      environment, never of the repository: `cache.yml` names the environment, so only a run on `main` receives it, while
@@ -73,27 +78,32 @@ upstream's own Bazel setup. That path is not tested here: this machine runs NixO
    For this project's machine it is drafted in `nixos-desktop-configurations`, branch
    `feat/htgr-github-runner-rattle-nix` (story `nixos-desktop-configurations-htgr`, its `docs/GITHUB-RUNNER.md`):
    nixpkgs' `services.github-runners`, ephemeral, `DynamicUser`, in `ci.slice`, building through the host's Nix daemon.
-   It needs a fine-grained token for this repository only, with Administration read and write: an ephemeral runner
-   registers again after every job, and a registration token lasts an hour. The token goes into that repository's sops
-   file; then the branch is merged and the host switched.
+   The host refuses any job that is not a push to `main` or a manual run on it, whatever the workflow says, and keeps
+   the job off its LAN; both are tested in a VM there. It needs a fine-grained token for this repository only, with
+   Administration read and write: an ephemeral runner registers again after every job, and a registration token lasts an
+   hour. The token goes into that repository's sops file; then the branch is merged and the host switched.
 1. **First push** (done 2026-12-22, by hand, at `e59af0e`). The runner fills the cache on the next push to `main`, or
    run the workflow by hand (`workflow_dispatch`). Without a runner, push from a machine that has built everything:
-   `CACHIX_AUTH_TOKEN=… nix develop .#ci --command just cache-push`.
+   `nix develop .#ci --command just cache-push`, with the token in the file above or in `CACHIX_AUTH_TOKEN`.
 1. **Then the README** (done 2026-12-22): add the cache under Installation (§ Using the cache, with the real key) and
    the release under a "Without Nix" heading, and say in Trust assumptions who builds and signs what the cache serves.
 
 ## Publishing
 
-**The cache, automatically**: `.github/workflows/cache.yml` runs on every push to `main`, never on `pull_request` (the
-repository is public; a fork must not run code on the build machine). It runs `just check-full`, every check in the
-sandbox with the compiler included, and only when that passes, `just cache-push`. One run at a time; a newer push waits
-rather than cancelling a bootstrap hours in. When neither the upstream pin nor the toolchain changed, the outputs exist
-already and the run takes minutes.
+**The cache, automatically**: `.github/workflows/cache.yml` runs on every push to `main` that changes more than
+Markdown, never on `pull_request` (the repository is public; a fork must not run code on the build machine). It runs
+`just check-full`, every check in the sandbox with the compiler included, and only when that passes, `just cache-push`.
+One run at a time; a newer push waits rather than cancelling a bootstrap hours in. The published outputs stay rooted on
+the runner's machine (`RATTLE_NIX_GC_ROOTS`, outside the checkout that is wiped after each job), so the compiler is
+built again only when its inputs change. The checks themselves are not rooted: after a garbage collection they run
+again, about 20 minutes.
 
-**The cache, by hand**: `just cache-push`. It refuses without `CACHIX_AUTH_TOKEN`, with uncommitted changes, or at a
-commit no remote branch contains, so the cache only ever holds what a public commit builds. It builds into GC roots
-under `.gc-roots/` (a scheduled `nix-gc` removed unrooted outputs mid-session here, 2026-12-22), pushes, then reads each
-top-level path back from `https://rattle-nix.cachix.org`.
+**The cache, by hand**: `just cache-push`. It refuses without a token, with uncommitted changes, or at a commit that
+GitHub's `main`, fetched at that moment, does not contain. That guards against mistakes, not against whoever holds the
+token. It builds into GC roots under `.gc-roots/` (a scheduled `nix-gc` removed unrooted outputs mid-session here,
+2026-12-22), taking inputs from cache.nixos.org only, and pushes. Then `just cache-verify` compares every path of the
+closures with what the cache serves, by NAR hash and signature: `cachix push` skips a path the cache already holds, so
+its success would not reveal one planted there earlier. Paths this machine already had keep whatever origin they had.
 
 **A release**, once the owner accepts the reproducibility evidence (README, Trust assumptions): so far one machine has
 built the compiler twice with identical output (2026-12-22), and no second machine has built it:
@@ -101,9 +111,13 @@ built the compiler twice with identical output (2026-12-22), and no second machi
 ```bash
 nix develop .#ci --command just release-assets   # same guards as cache-push
 gh release create "rattle-$(nix eval --raw .#rattle.version)" .gc-roots/release-assets/* \
+  --target "$(git rev-parse HEAD)" \
   --title "Rattle compiler $(nix eval --raw .#rattle.version) (unofficial build)" \
   --notes-file .gc-roots/release-assets/PROVENANCE.md
 ```
+
+Without `--target`, GitHub tags whatever `main` is at that moment, not the commit `PROVENANCE.md` names. Record the
+binary's sha256 in the README (§ Without Nix) with each release.
 
 One release per upstream pin: the bootstrap is deterministic, so a rattle-nix change that leaves the pin alone yields
 the same binary and needs no new release.

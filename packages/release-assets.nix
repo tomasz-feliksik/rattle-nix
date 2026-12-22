@@ -1,6 +1,7 @@
 # The compiler as a plain download, for users without Nix: the
 # bootstrapped binary, upstream's LICENSE and NOTICE (Apache-2.0 asks for both
-# with every copy), their sha256s, and where they came from. These files are
+# with every copy), the licences of everything linked into it
+# (packages/rattle-notices.nix), their sha256s, and where they came from. These files are
 # what a GitHub release carries (docs/binary-cache.md).
 #
 # allowedReferences = [] fails the build if any file names a store path, so
@@ -10,6 +11,7 @@
   lib,
   runCommand,
   rattle,
+  rattle-notices,
   rattle-src,
   flakeRev,
 }: let
@@ -23,7 +25,8 @@ in
     cp ${lib.getExe rattle} ${name}
     cp ${rattle-src}/LICENSE LICENSE
     cp ${rattle-src}/NOTICE NOTICE
-    sha256sum ${name} LICENSE NOTICE > SHA256SUMS
+    cp ${rattle-notices}/notices.tar.gz ${name}-notices.tar.gz
+    sha256sum ${name} LICENSE NOTICE ${name}-notices.tar.gz > SHA256SUMS
     cat > PROVENANCE.md <<EOF
     # ${name}
 
@@ -33,10 +36,13 @@ in
     - Upstream: <https://github.com/anthropics/rattle> at ${rattle-src.rev}
     - Built by: <https://github.com/tomasz-feliksik/rattle-nix> at ${flakeRev}
     - Platform: x86-64 Linux with AVX2; a static-pie executable with no runtime dependencies
-    - Licence: Apache-2.0, upstream's (LICENSE, NOTICE)
+    - Licence: Apache-2.0, upstream's (LICENSE, NOTICE). What is linked into the binary
+      has its own licences, in ${name}-notices.tar.gz;
+      keep them with every copy
 
     The compiler expects upstream's tree around it: put it at rattle/build/rattle
-    in a checkout of that upstream revision, beside antt/ and x86-model/.
+    in a checkout of that upstream revision, beside antt/ and x86-model/. That
+    use, without Nix, has not been tested by rattle-nix.
 
     Rebuild it yourself and compare (about 3 hours, Nix with flakes):
 

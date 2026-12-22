@@ -12,7 +12,7 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     # Upstream at an explicit revision: an update is an edit here plus
-    # `nix flake lock`, reviewed as a migration (docs/updating.md, later).
+    # `nix flake lock`, reviewed as a migration (docs/updating.md).
     rattle-src = {
       url = "github:anthropics/rattle/3237c1496bb7566637d2bacf51c67d8c984d4e56";
       flake = false;
@@ -58,9 +58,11 @@
     rattle-sdk = pkgs.callPackage ./packages/rattle-sdk.nix {
       inherit bazel rattle rattle-src bazelRepositoryCache bazelRustToolchain upstreamRustToolchain;
     };
+    # Third-party licence texts that must accompany the compiler.
+    rattle-notices = pkgs.callPackage ./packages/rattle-notices.nix {inherit toolchain antt rattle-src version;};
     # The compiler as a download for users without Nix (docs/binary-cache.md).
     release-assets = pkgs.callPackage ./packages/release-assets.nix {
-      inherit rattle rattle-src;
+      inherit rattle rattle-notices rattle-src;
       flakeRev = self.rev or self.dirtyRev or "unknown";
     };
     treefmt = treefmt-nix.lib.evalModule pkgs ./treefmt.nix;
@@ -74,6 +76,7 @@
       actionlint
       # Publishing to the binary cache (just cache-push).
       cachix
+      jq
     ];
     bootstrapPackages = [
       toolchain
@@ -92,7 +95,7 @@
     formatter.${system} = treefmt.config.build.wrapper;
 
     packages.${system} = {
-      inherit toolchain antt antt-bazel rattle rattle-sdk bazel bazelTools bazelRepositoryCache bazelRustToolchain release-assets;
+      inherit toolchain antt antt-bazel rattle rattle-sdk bazel bazelTools bazelRepositoryCache bazelRustToolchain rattle-notices release-assets;
       # Compiler users need no Bazel: the default is the bootstrapped compiler.
       default = rattle;
     };
@@ -110,7 +113,7 @@
         anttCore = antt;
       };
       rattle-smoke = pkgs.callPackage ./checks/rattle-smoke.nix {inherit bazel bazelTools bazelWorkspace rattle rattle-src;};
-      sdk-downstream = pkgs.callPackage ./checks/sdk-downstream.nix {inherit rattle-sdk;};
+      sdk-downstream = pkgs.callPackage ./checks/sdk-downstream.nix {inherit rattle-sdk bazelRustToolchain;};
     };
 
     devShells.${system} = {

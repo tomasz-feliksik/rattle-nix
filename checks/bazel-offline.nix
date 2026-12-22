@@ -1,7 +1,7 @@
 # Milestone D, first gate: with network access blocked (the Nix sandbox) and
 # only declared inputs, Bazel 9.3.3 resolves the module graph from the
 # repository cache, fetches antt's crates and tinyjson from it, configures the
-# C toolchain from stdenv and the Rust toolchain from the Nix nightly, and
+# C toolchain from stdenv and the Rust toolchain from upstream's nightly, and
 # analyses targets from two roots with the toolchain repository from
 # packages/bazel-rust-toolchain.nix:
 #
@@ -36,7 +36,11 @@ runCommandCC "rattle-bazel-offline-analysis" {
     grep -q 'INFO: Analyzed' "$1"
     grep -oE 'Selected @@[^ ]+ to run on' "$1" | sort -u | tee "$1.selected"
     test -s "$1.selected"
-    ! grep -v '^Selected @@${bazelRustToolchain.repoName}//:rust_toolchain to run on$' "$1.selected"
+    # An `if`: bash's errexit ignores a failing `! command`.
+    if grep -v '^Selected @@${bazelRustToolchain.repoName}//:rust_toolchain to run on$' "$1.selected"; then
+      echo "another Rust toolchain was selected" >&2
+      return 1
+    fi
     test "$(readlink "$2/external/${bazelRustToolchain.repoName}")" = ${bazelRustToolchain}
   }
 

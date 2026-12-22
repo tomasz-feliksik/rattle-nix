@@ -16,7 +16,8 @@
 # A project names `rattle` with a bare bazel_dep and holds no store path: the
 # wrapper supplies --override_module, so an SDK update needs no project edit.
 # Bazel 9 locks its repository cache, so the wrapper copies the read-only one
-# once per SDK into $XDG_CACHE_HOME/rattle-sdk/; output roots, lockfile writes
+# once per SDK tree into $XDG_CACHE_HOME/rattle-sdk/ and writes the rc file that
+# names store paths on every run, so an update never leaves an old one behind; output roots, lockfile writes
 # and convenience links stay in the user's directories, never the store.
 {
   lib,
@@ -65,21 +66,21 @@
       # Bazel accepts --version only as its first argument, before any rc file.
       if [ "''${1:-}" = --version ]; then exec ${lib.getExe bazel} "$@"; fi
       state="''${XDG_CACHE_HOME:-$HOME/.cache}/rattle-sdk/${baseNameOf tree}"
-      if [ ! -e "$state/sdk.bazelrc" ]; then
-        mkdir -p "$state"
-        # Two first runs may race; each copies privately and one rename wins.
-        scratch=$(mktemp -d "$state/.copy.XXXXXX")
+      mkdir -p "$state"
+      # Two runs may race; each writes privately and renames into place.
+      scratch=$(mktemp -d "$state/.new.XXXXXX")
+      if [ ! -e "$state/repository-cache" ]; then
         cp -rL --no-preserve=mode ${sdk}/repository-cache "$scratch/repository-cache"
-        cat > "$scratch/sdk.bazelrc" <<EOF
+        mv -T "$scratch/repository-cache" "$state/repository-cache" 2>/dev/null || true
+      fi
+      cat > "$scratch/sdk.bazelrc" <<EOF
       common --override_module=rattle=${sdk}/rattle
       common --override_repository=${bazelRustToolchain.repoName}=${bazelRustToolchain}
-      common --repository_cache=$state/repository-cache
+      common "--repository_cache=$state/repository-cache"
       build --@rules_rust//rust/toolchain/channel=nightly
       EOF
-        mv -T "$scratch/repository-cache" "$state/repository-cache" 2>/dev/null || true
-        mv "$scratch/sdk.bazelrc" "$state/sdk.bazelrc"
-        rm -rf "$scratch"
-      fi
+      mv "$scratch/sdk.bazelrc" "$state/sdk.bazelrc"
+      rm -rf "$scratch"
       # --bazelrc replaces the home rc file, so it is passed on explicitly.
       rc=(--bazelrc="$state/sdk.bazelrc")
       if [ -f "$HOME/.bazelrc" ]; then rc+=(--bazelrc="$HOME/.bazelrc"); fi

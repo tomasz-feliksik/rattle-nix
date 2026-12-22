@@ -3,6 +3,58 @@
 Upstream has no releases: `flake.nix` pins `anthropics/rattle` to a commit, and everything else follows from that
 commit's files. An update is a migration, reviewed as one; record what you ran and saw in [build-log.md](build-log.md).
 
+## Every place to check
+
+The steps below follow this order. The lists are the whole surface; when an update turns up a place they lack, add it.
+
+**Follows upstream by itself.** Nothing to edit; know it, because a failure here means upstream changed shape:
+
+| What                                       | Read from                                             | By                                     |
+| ------------------------------------------ | ----------------------------------------------------- | -------------------------------------- |
+| Package version                            | the pinned commit's date                              | `flake.nix`                            |
+| Rust nightly for Cargo and the bootstrap   | `antt/rust-toolchain.toml`                            | `packages/toolchain.nix`               |
+| Rust nightly, edition and flags for Bazel  | the `rust.toolchain(…)` call in `rattle/MODULE.bazel` | `packages/upstream-rust-toolchain.nix` |
+| AnTT's crates                              | `antt/Cargo.lock`                                     | `packages/antt.nix`                    |
+| The SDK template's lockfile and toolchain  | `rattle/MODULE.bazel.lock`, `rattle/MODULE.bazel`     | `packages/rattle-sdk.nix`              |
+| Expected result of the stack smoke test    | `rattle/tests/runner/stack/report.txt`                | `checks/rattle-smoke.nix`              |
+| Bazel's version (nixpkgs', not upstream's) | `bazel_9.version`                                     | `packages/bazel.nix`                   |
+
+**Edited by hand on every update**, or checked and left:
+
+| Place                                       | What to do                                                         | If forgotten                                       |
+| ------------------------------------------- | ------------------------------------------------------------------ | -------------------------------------------------- |
+| `flake.nix`, `rattle-src.url`               | the new commit, then `nix flake lock` (step 2)                     | nothing moves                                      |
+| `packages/bazel-deps.json`                  | `just bazel-deps-update` (step 4)                                  | `checks.bazel-offline` fails on a download         |
+| `packages/rattle-notices/Cargo.lock`        | the standard library's crates and `compiler_builtins` (step 5)     | `rattle-notices` fails to build                    |
+| `packages/rattle-sdk/template/MODULE.bazel` | `rules_rust`'s version, equal to the one in `rattle/MODULE.bazel`  | `checks.sdk-downstream` fails fetching that module |
+| `README.md`                                 | the upstream commit, twice: § Status and the language guide's link | silent: readers get the old revision               |
+| `README.md` § Without Nix                   | after a release: its name (three times) and the binary's sha256    | silent: the recorded hash is the old binary's      |
+| `README.md` § Requirements and § Status     | build times and sizes, if they moved                               | silent                                             |
+| `docs/binary-cache.md`                      | after a push: the commit served, path counts and sizes             | silent                                             |
+| `docs/build-log.md`                         | a dated entry: what ran, stage times, hashes                       | silent                                             |
+
+`git grep -n OLD_COMMIT_PREFIX` and `git grep -n OLD_VERSION` find what is left. Hits in `build-log.md`,
+`implementation-brief.md` and `bazel-offline-deps.md` stay: those record what was true on their date.
+
+**Checks that quote upstream's wording.** A change of phrase upstream turns these red with nothing broken. Read the log,
+then update the quote; never delete the assertion:
+
+| Check                               | Quotes                                                                                         |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `checks/antt.nix`                   | `axioms: none`                                                                                 |
+| `checks/sdk-downstream.nix`         | three lines of the failed proof's report (`grind_qf`, `max-ensures-as-written`)                |
+| `checks/bazel-offline.nix`          | Bazel's `INFO: Analyzed …` and `Selected …`, and the path line of `tests/outside/MODULE.bazel` |
+| `packages/bazel-rust-toolchain.nix` | `iso_date` in the BUILD file rules_rust writes                                                 |
+
+**Not tied to upstream**, updated on their own, one kind per commit:
+
+| Place                                 | Note                                                                                                    |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `nixpkgs`, `rust-overlay` in the lock | `nixpkgs` changes the compiler's hash: a new bootstrap, a new cache push. It can also move Bazel        |
+| `treefmt-nix` in the lock             | may reformat files; run `just fmt`                                                                      |
+| `.github/workflows/*.yml`             | actions are pinned by commit, with the version in a comment: change both, and compare them with the tag |
+| The comments naming Bazel 9.3.x       | `packages/bazel.nix`, `checks/bazel-offline.nix`, the workarounds table below                           |
+
 ## 1. Read what changed upstream
 
 In a clone of upstream, list the files this flake reads or depends on:
@@ -56,7 +108,7 @@ Two things can still need a hand:
 - `bazelRustToolchain.repoName`, the canonical name rules_rust gives the generated repository
   (`rules_rust++rust+rust_linux_x86_64__x86_64-unknown-linux-gnu__nightly_tools`), changes if upstream moves rules_rust
   to a version that names it differently, or leaves the nightly channel. `checks.bazel-offline` fails then: it requires
-  that exact repository to be the selected toolchain and to come from the Nix store.
+  that exact repository to be the only Rust toolchain selected and to come from the Nix store.
 - `autoPatchelfHook` reports any shared library the new release needs that Nix does not provide
   (`… could not be satisfied`), and fails the build; add it to `buildInputs`.
 
@@ -79,7 +131,25 @@ just test-bazel-antt        # AnTT built by Bazel, offline
 A new module or archive that the generator does not know about shows up here as a failed download: Bazel is offline.
 [bazel-offline-deps.md](bazel-offline-deps.md) explains the cache layout.
 
-## 5. Build and check
+## 5. Third-party notices
+
+`packages/rattle-notices.nix` runs upstream's `bootstrap/notices.sh`, which needs the crates inside Rust's own standard
+library. `packages/rattle-notices/Cargo.lock` lists them, so it changes with the nightly:
+
+```bash
+nix build -L .#rattle-notices    # seconds; no compiler needed
+```
+
+`no matching package named …` means the new standard library links a crate or version the lockfile lacks. Take the entry
+from `library/Cargo.lock` in `rust-lang/rust` at the nightly's commit (`rustc -vV` prints it); a crate absent there
+(`compiler_builtins`) has its checksum in the crates.io index. The script itself fails on a licence it does not know or
+a crate without a licence file: read what it names before allowing it.
+
+At the next bump, which rebuilds the compiler anyway, also put the notices inside the `rattle` and `antt` outputs, so
+the cache carries them with each path, and pass `NIX_BUILD_CORES` to the bootstrap: today it sizes its own jobs from the
+machine's cores and memory and ignores `--cores`.
+
+## 6. Build and check
 
 ```bash
 nix build -L .#rattle               # the full bootstrap, ~3 h on 32 threads
@@ -91,6 +161,17 @@ just test-sdk-downstream
 
 Then record the stage timings, the executable's hash and anything that changed in `build-log.md`, and the state in
 `README.md` § Status.
+
+`just ci` must pass before the merge to `main`; it includes everything above except the rebuild.
+
+## 7. Publish
+
+From `main`, after the merge ([binary-cache.md](binary-cache.md) § Publishing has the commands and what they guard):
+
+1. `just cache-push`, or let the `cache` workflow do it. It ends by comparing the whole closure with the cache.
+1. `just release-assets`, then `gh release create`: one release per upstream revision.
+1. Download the release into an empty directory and run `sha256sum -c SHA256SUMS`.
+1. Update the README's release name and hash, and `binary-cache.md`'s figures (§ Every place to check).
 
 ## Workarounds and when to drop them
 

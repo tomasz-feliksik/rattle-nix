@@ -4,7 +4,9 @@
 # needs hours on 12+ cores and 32 GiB that hosted runners do not have.
 #
 # Never on pull_request: the repository is public, and a fork's pull request
-# must not run code on a private machine. Skipped until the repository
+# must not run code on a private machine. A fork can edit this file, so the
+# runner itself also refuses any job that is not for main (its job-started
+# hook, docs/binary-cache.md). Skipped until the repository
 # variable RATTLE_RUNNER is "true", so no job waits for a runner that does not
 # exist yet.
 name: cache
@@ -12,6 +14,8 @@ name: cache
 on:
   push:
     branches: [main]
+    # Nothing built depends on these.
+    paths-ignore: ["**.md", "docs/**"]
   workflow_dispatch:
 
 permissions:
