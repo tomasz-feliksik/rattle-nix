@@ -53,7 +53,8 @@ upstream's own Bazel setup. That path is not tested here: this machine runs NixO
    delete caches, and this one sits in a GitHub secret and on a CI runner), and store it in sops:
    `nixos-desktop-configurations` declares `cachix-auth-token` in `secrets/tomasz-secrets.yaml` (a placeholder until
    then; `sops secrets/tomasz-secrets.yaml` replaces it). After a switch it is `/run/secrets/tomasz-cachix-auth-token`,
-   which `just cache-push` reads itself; no shell exports it, so no other program is handed a token that can sign.
+   which `just cache-push` reads itself; no shell exports it on its own, so no other program is handed a token that can
+   sign.
 1. **On GitHub**, in the repository's settings:
    - environment `cachix`, deployment branches restricted to `main` (done 2026-12-22). The token is a secret of this
      environment, never of the repository: `cache.yml` names the environment, so only a run on `main` receives it, while
