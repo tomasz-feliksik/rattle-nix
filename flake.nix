@@ -12,7 +12,7 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     # Upstream at an explicit revision: an update is an edit here plus
-    # `nix flake lock`, reviewed as a migration (docs/updating.md, later).
+    # `nix flake lock`, reviewed as a migration (docs/updating.md).
     rattle-src = {
       url = "github:anthropics/rattle/3237c1496bb7566637d2bacf51c67d8c984d4e56";
       flake = false;

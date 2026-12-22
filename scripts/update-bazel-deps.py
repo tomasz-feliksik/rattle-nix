@@ -13,7 +13,7 @@ source.json and the rules_rust archive. Every hash it writes comes from upstream
   rules_rust archive after that archive is checked against its integrity.
 
 Rust toolchain archives are deliberately absent: the flake replaces rules_rust's downloaded (glibc, unpatched) rustc with
-the Nix nightly. What a real Bazel run fetches beyond this list is found by the recording run (docs/build-log.md), not
+the same archives, fetched and patched by packages/bazel-rust-toolchain.nix. What a real Bazel run fetches beyond this list is found by the recording run (docs/build-log.md), not
 guessed here.
 """
 
