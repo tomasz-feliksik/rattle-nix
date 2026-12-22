@@ -24,9 +24,9 @@ Rust toolchain 829 MiB, the SDK tree with upstream's source 666 MiB, the compile
 dependency files about 110 MiB. Each upstream bump adds a similar set; check it against the plan's storage limit and
 retention settings.
 
-Store paths must match exactly for a download to happen. A user's flake that makes this one follow its own nixpkgs
-(`inputs.nixpkgs.follows`) changes every hash and builds from source; the README's NixOS example leaves nixpkgs
-unfollowed for this reason.
+Store paths must match exactly for a download to happen. The compiler, AnTT and the notices are built from the input
+`nixpkgs-bootstrap`, so a user's flake may make `nixpkgs` follow its own and still download them; only the SDK is then
+built locally.
 
 **The release** is `packages.release-assets` (`just release-assets`):
 
@@ -160,6 +160,7 @@ that answer, and a substituter added that way takes effect only for users the da
 
 - `nix path-info --store https://rattle-nix.cachix.org "$(nix eval --raw .#rattle.outPath)"` names the path if the cache
   has it.
-- `nix build .#rattle --rebuild` builds the compiler again (about 3 hours) and fails if the result differs from the copy
-  in the store, which is the cache's copy when it was downloaded.
+- `nix build .#rattle --rebuild` on a machine that downloaded the compiler builds it again (about 3 hours, for
+  `rattle-bootstrap`) and fails if the result differs from the downloaded copy. Where the bootstrap was built already,
+  rebuild that instead: `nix build .#rattle-bootstrap --rebuild`.
 - For the release: `sha256sum -c SHA256SUMS`, then compare with `sha256sum result/bin/rattle` from your own build.

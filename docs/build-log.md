@@ -369,3 +369,18 @@ found the gaps below. Each new guard was broken on purpose once.
 - `rattle-0-unstable-2026-12-17` still reports `isImmutable: false`: it was published before the setting.
 - Both workflows run under the new action rules: `check` (run 51050451988, second attempt) and `cache` (51051115069)
   succeeded. The tag ruleset was not tested against the real tag, which a failing rule would have damaged.
+
+## 2026-12-22 — licences inside the packages; what triggers a bootstrap
+
+- Upstream has no new revision: its `main` is still `3237c149`, its only commit.
+- `rattle` is now the bootstrap's binary plus 455 licence and notice files. Built in seconds from the existing
+  bootstrap; `cmp` finds the binary identical.
+- Audit of what the cache serves: only `rattle` and `antt` lacked texts. The Rust toolchain and the SDK tree carry
+  theirs, and the crates and modules are upstream's archives, unmodified.
+- `nixpkgs-bootstrap` added at the revision `nixpkgs` was locked to: all derivations unchanged. With `nixpkgs`
+  overridden to `nixos-26.11` (`1fbe61b5`), `rattle-bootstrap`, `rattle`, `antt`, `rattle-notices` and `toolchain` keep
+  their derivations and only `rattle-sdk` changes. Before this change the same override changed the compiler's.
+- `antt` with the licences: 745 s beside the bootstrap; every text `NOTICE.md` cites is present. `antt-core` is
+  identical to the previous build. `antt` differs only in its 20-byte build ID, which the linker computes while the
+  output's own path is still in the binary's RPATH. `checks.antt`, `rattle-smoke`, `sdk-downstream` and `release-assets`
+  pass.
