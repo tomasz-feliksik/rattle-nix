@@ -15,8 +15,11 @@ fi
 export CACHE_URL="$1" PUBLIC_KEY="$2"
 shift 2
 
+# Without the empty substituters, Nix looks for a path STORE lacks in every
+# cache the machine is configured with. On the runner some of those are
+# unreachable by design, and each miss waited for their timeouts.
 nar_hash() { # STORE PATH; prints nothing if the store lacks the path
-  nix path-info --json --json-format 1 --store "$1" "$2" 2>/dev/null | jq -r '.[] | .narHash // empty' || true
+  nix path-info --json --json-format 1 --option substituters "" --store "$1" "$2" 2>/dev/null | jq -r '.[] | .narHash // empty' || true
 }
 
 check_path() {
