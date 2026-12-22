@@ -1,8 +1,8 @@
 # Sharing the builds: Cachix and release downloads
 
-**Status (2026-12-22): the cache exists and is empty.** `rattle-nix.cachix.org` is public, signed by Cachix with the key
-below; its push token is in sops and in the GitHub environment `cachix`. Still to do (§ Setting up): the runner, and the
-first push. The README describes the cache once it serves real paths.
+**Status (2026-12-22): the cache is live.** `rattle-nix.cachix.org` serves `rattle`, `antt` and `rattle-sdk` at `main`
+`e59af0e`, signed with the key below; the README tells users how to add it. Pushed by hand from the build machine; the
+runner that would push on every `main` is still to do (§ Setting up). No GitHub release yet.
 
 Two channels, for two kinds of user:
 
@@ -75,11 +75,12 @@ upstream's own Bazel setup. That path is not tested here: this machine runs NixO
    It needs a fine-grained token for this repository only, with Administration read and write: an ephemeral runner
    registers again after every job, and a registration token lasts an hour. The token goes into that repository's sops
    file; then the branch is merged and the host switched.
-1. **First push.** The runner fills the cache on the next push to `main`, or run the workflow by hand
-   (`workflow_dispatch`). Without a runner, push from a machine that has built everything:
+1. **First push** (done 2026-12-22, by hand, at `e59af0e`). The runner fills the cache on the next push to `main`, or
+   run the workflow by hand (`workflow_dispatch`). Without a runner, push from a machine that has built everything:
    `CACHIX_AUTH_TOKEN=… nix develop .#ci --command just cache-push`.
-1. **Then the README**: add the cache under Installation (§ Using the cache, with the real key) and the release under a
-   "Without Nix" heading, and say in Trust assumptions who builds and signs what the cache serves.
+1. **Then the README** (cache part done 2026-12-22): add the cache under Installation (§ Using the cache, with the real
+   key) and the release under a "Without Nix" heading, and say in Trust assumptions who builds and signs what the cache
+   serves.
 
 ## Publishing
 
@@ -109,7 +110,7 @@ the same binary and needs no new release.
 
 ## Using the cache
 
-What the README will say once the cache exists. With `cachix` installed: `cachix use rattle-nix`. Otherwise, in
+The README's Installation section says the same. With `cachix` installed: `cachix use rattle-nix`. Otherwise, in
 `nix.conf` (as root, or as a trusted user):
 
 ```text

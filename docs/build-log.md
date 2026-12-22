@@ -293,3 +293,16 @@ Everything that needs no account, as `docs/binary-cache.md` describes; the cache
   `main` has no branch protection.
 - The runner (drafted, not switched) is not a trusted Nix user: blaszak's `trusted-users` is `root` and `tomasz`, so a
   job there cannot import a forged store path for a later push to sign.
+
+## 2026-12-22 — merged to `main`; the cache is filled
+
+- `feat/antt-standalone` merged into `main` with `--no-ff` as `e59af0e`; its tree, `de08617`, is the one `just ci`
+  passed on (451 s; all seven checks built, each output confirmed present afterwards). Hosted CI on `e59af0e`: `check`
+  success; `cache` skipped, as intended while `RATTLE_RUNNER` is unset.
+- `just cache-push` from this machine at `e59af0e`, the token from sops in the command's environment only: exit 0 in 70
+  s, `All done`, and the recipe read each root back from the cache. The log holds no token.
+- Checked independently, path by path: the closures of `rattle`, `antt` and `rattle-sdk` are 321 paths, of which
+  `rattle-nix.cachix.org` serves 271 and cache.nixos.org the other 50; none missing.
+- The signature holds: `nix copy --from https://rattle-nix.cachix.org` of the compiler into a fresh store, trusting only
+  the cache's key → exit 0, binary sha256 `d1f3a4fe…`. Mutation: trusting cache.nixos.org's key instead → exit 1,
+  `lacks a signature by a trusted key`.

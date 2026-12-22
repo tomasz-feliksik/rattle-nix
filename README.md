@@ -20,8 +20,8 @@ inputs are present. The implementation plan is [docs/implementation-brief.md](do
 
 Upstream baseline: `anthropics/rattle` at `3237c1496bb7566637d2bacf51c67d8c984d4e56`, pinned in `flake.nix`.
 
-A binary cache and plain downloads of the compiler are prepared but not published yet:
-[docs/binary-cache.md](docs/binary-cache.md). Until then every output builds from source.
+A binary cache serves the compiler, AnTT and the SDK (§ Installation), so nothing needs building. Plain downloads of the
+compiler, for use without Nix, are prepared but not published yet: [docs/binary-cache.md](docs/binary-cache.md).
 
 ## Requirements
 
@@ -40,10 +40,26 @@ Measured on a Ryzen 9 5950X (32 threads, 125 GiB), see [docs/build-log.md](docs/
 | `rattle` (the full bootstrap)  | 2 h 47 min; upstream quotes 4–6 h on 12 cores, 32 GiB | Stage 1 sizes its jobs at 4.3 GB each from available memory; peak memory not yet measured |
 | A first SDK build of a project | about 4 min                                           | Checks the core and std libraries' proofs once per output root                            |
 
-The compiler is 112 MB and depends on nothing else in the store. There is no binary cache yet, so the first command that
-needs the compiler builds it.
+The compiler is 112 MB and depends on nothing else in the store. With the binary cache (§ Installation) none of these
+builds runs: Nix downloads the results instead.
 
 ## Installation
+
+### The binary cache
+
+`rattle-nix.cachix.org` holds `rattle`, `antt` and `rattle-sdk` for the current `main`, so Nix downloads them instead of
+spending hours on the bootstrap. Add it once. With `cachix` installed: `cachix use rattle-nix`. Otherwise, in `nix.conf`
+(as root, or as a user the Nix daemon trusts):
+
+```text
+extra-substituters = https://rattle-nix.cachix.org
+extra-trusted-public-keys = rattle-nix.cachix.org-1:sOEoRj4v0NaSBUCUK3UCXZRjPz0RRXQukqbLKu60RQA=
+```
+
+On NixOS, the same values in `nix.settings.extra-substituters` and `nix.settings.extra-trusted-public-keys`. The flake
+sets no `nixConfig`, so nothing is trusted on your behalf. What you trust by adding the key: § Trust assumptions.
+
+### From GitHub
 
 Build or run straight from GitHub:
 
@@ -56,7 +72,7 @@ nix develop github:tomasz-feliksik/rattle-nix              # the SDK shell
 ### On NixOS
 
 Add the flake as an input and install a package from it. Leave its `nixpkgs` unfollowed: following yours changes every
-derivation's hash, so the compiler is rebuilt against your nixpkgs, and a future binary cache would not match.
+derivation's hash, so the compiler is rebuilt against your nixpkgs, and the binary cache no longer matches.
 
 ```nix
 {
@@ -131,6 +147,9 @@ upstream's tree at the locked revision.
 - **What a proof means.** The `rattle` executable checks proofs itself, and it is not verified: it links AnTT and musl
   (upstream's README). Upstream's independent recheck of the backend's proofs with AnTT alone has not been run here.
 - **Upstream's own caveat.** Rattle is an unaudited, unmaintained research preview, and this packaging is unofficial.
+- **The binary cache.** Its contents are built on the maintainer's machine and signed by Cachix with the cache's key, so
+  adding the key means trusting that machine and whoever holds the push token. To check a download rather than trust it,
+  `nix build .#rattle --rebuild` builds the compiler again and fails if the result differs from the downloaded copy.
 - **Reproducibility.** On one machine: a second, independent build of the compiler (`nix build --rebuild .#rattle`,
   2026-12-22) produced the same output, byte for byte, and the same binary hash. No second machine has built it yet.
 
@@ -164,13 +183,13 @@ Run every command inside a dev shell: `nix develop .#ci --command just <recipe>`
 
 ### What runs where
 
-| Tier                | What                                                                                                         | Where                                               |
-| ------------------- | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------- |
-| Evaluation and lint | `just check`: formatting, markdownlint, statix, every output evaluated, the toolchain check                  | GitHub Actions, on pull requests and `main`         |
-| Builds              | `antt`, `rattle`, `rattle-sdk`                                                                               | Locally or on a builder you provide                 |
-| Proof tests         | `just test-antt`, `test-bazel-offline`, `test-bazel-antt`, `test-rattle-smoke`, `test-sdk-downstream`        | Locally; the last two need the compiler built first |
-| All checks, cache   | `just check-full` (every check, compiler included), then `just cache-push`                                   | Self-hosted runner on `main`; not enabled yet       |
-| Extended, not run   | Upstream's full suite (`bazel test //...`), the compiler's own proofs, the backend recheck, a second machine | —                                                   |
+| Tier                | What                                                                                                         | Where                                                            |
+| ------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| Evaluation and lint | `just check`: formatting, markdownlint, statix, every output evaluated, the toolchain check                  | GitHub Actions, on pull requests and `main`                      |
+| Builds              | `antt`, `rattle`, `rattle-sdk`                                                                               | Locally or on a builder you provide                              |
+| Proof tests         | `just test-antt`, `test-bazel-offline`, `test-bazel-antt`, `test-rattle-smoke`, `test-sdk-downstream`        | Locally; the last two need the compiler built first              |
+| All checks, cache   | `just check-full` (every check, compiler included), then `just cache-push`                                   | Self-hosted runner on `main`; not enabled yet, so pushed by hand |
+| Extended, not run   | Upstream's full suite (`bazel test //...`), the compiler's own proofs, the backend recheck, a second machine | —                                                                |
 
 A hosted runner cannot fit the bootstrap, so the hosted CI proves only that everything evaluates and the cheap checks
 pass: a green `check` run says nothing about whether the compiler builds. The `cache` workflow is the one that builds
