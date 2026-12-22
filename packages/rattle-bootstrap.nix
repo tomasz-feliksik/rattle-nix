@@ -33,7 +33,7 @@
   version,
 }:
 stdenv.mkDerivation {
-  pname = "rattle";
+  pname = "rattle-bootstrap";
   inherit version;
 
   src = rattle-src;
@@ -51,7 +51,9 @@ stdenv.mkDerivation {
   ];
 
   # Hours of work that schedule their own parallelism (steps.sh sizes stage 1
-  # by MemAvailable at 4.3 GB per job; JOBS overrides it).
+  # by MemAvailable at 4.3 GB per job, and by nproc). nproc honours
+  # OMP_NUM_THREADS, so `--cores` caps it below; JOBS would override the
+  # memory limit as well.
   requiredSystemFeatures = ["big-parallel"];
 
   postPatch = ''
@@ -77,6 +79,7 @@ stdenv.mkDerivation {
 
   buildPhase = ''
     runHook preBuild
+    export OMP_NUM_THREADS="$NIX_BUILD_CORES"
     bash rattle/bootstrap.sh
     runHook postBuild
   '';

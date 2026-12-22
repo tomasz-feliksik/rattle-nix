@@ -384,3 +384,11 @@ found the gaps below. Each new guard was broken on purpose once.
   identical to the previous build. `antt` differs only in its 20-byte build ID, which the linker computes while the
   output's own path is still in the binary's RPATH. `checks.antt`, `rattle-smoke`, `sdk-downstream` and `release-assets`
   pass.
+- Published from `main` (`c58528b`): both pipelines green; the cache's own copies list 448 licence and notice files in
+  `rattle` and 112 in `antt`. The earlier paths without them are still in the cache.
+- Third full bootstrap, with `OMP_NUM_THREADS` set from `NIX_BUILD_CORES`: exit 0 after 10,734 s (build phase 2 h 58 min
+  39 s), beside other builds. Stages 4 and 5 are equal, and the binary is identical to the published one (`d1f3a4fe…`).
+  This machine sets `cores = 0`, no limit, so a lower limit was checked only on `nproc` itself (`OMP_NUM_THREADS=5`
+  gives 5), not in a bootstrap.
+- A new project from `rattle-sdk-init`: first `bazel run` 164 s, exit 0. With `max` broken, the build fails in 2 s with
+  a counterexample.
