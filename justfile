@@ -15,6 +15,13 @@ default:
 
 SYSTEM := "x86_64-linux"
 CACHIX_CACHE := "rattle-nix"
+CACHIX_KEY := "rattle-nix.cachix.org-1:sOEoRj4v0NaSBUCUK3UCXZRjPz0RRXQukqbLKu60RQA="
+
+CACHIX_TOKEN_FILE := env("CACHIX_AUTH_TOKEN_FILE", "/run/secrets/tomasz-cachix-auth-token")
+
+# Where published outputs are rooted against garbage collection. The runner,
+# whose checkout is wiped after every job, names a directory that survives.
+GC_ROOTS := env("RATTLE_NIX_GC_ROOTS", ".gc-roots")
 
 # ==============================================================================
 # Build & Test
@@ -120,21 +127,33 @@ ci: check check-full
 cache-push: _published-commit
     #!/usr/bin/env bash
     set -euo pipefail
+    # CI sets the variable; on the maintainer's machine the token stays in a
+    # file only they can read, and enters no other process.
     if [ -z "${CACHIX_AUTH_TOKEN:-}" ]; then
-        echo "cache-push: CACHIX_AUTH_TOKEN is not set" >&2
-        exit 1
+        if [ ! -r "{{ CACHIX_TOKEN_FILE }}" ]; then
+            echo "cache-push: no CACHIX_AUTH_TOKEN, and {{ CACHIX_TOKEN_FILE }} is not readable" >&2
+            exit 1
+        fi
+        CACHIX_AUTH_TOKEN=$(<"{{ CACHIX_TOKEN_FILE }}")
     fi
+    token=$CACHIX_AUTH_TOKEN
+    unset CACHIX_AUTH_TOKEN
     # Built into GC roots, so a scheduled garbage collection cannot remove an
     # output between the build and the push.
-    rm -f .gc-roots/publish .gc-roots/publish-*
-    nix build .#rattle .#antt .#rattle-sdk --out-link .gc-roots/publish
-    cachix push {{ CACHIX_CACHE }} .gc-roots/publish .gc-roots/publish-*
-    # Read back what was pushed, as a user's Nix would ask for it.
-    for root in .gc-roots/publish .gc-roots/publish-*; do
-        nix path-info --store https://{{ CACHIX_CACHE }}.cachix.org "$(readlink "$root")"
-    done
+    # Inputs come from cache.nixos.org only: this machine may trust other
+    # caches, whose paths would be signed again here.
+    mkdir -p "{{ GC_ROOTS }}"
+    rm -f "{{ GC_ROOTS }}"/publish "{{ GC_ROOTS }}"/publish-*
+    nix build .#rattle .#antt .#rattle-sdk .#rattle-notices --out-link "{{ GC_ROOTS }}/publish" \
+        --option substituters https://cache.nixos.org
+    CACHIX_AUTH_TOKEN=$token cachix push {{ CACHIX_CACHE }} "{{ GC_ROOTS }}"/publish "{{ GC_ROOTS }}"/publish-*
+    just cache-verify
 
-# The compiler as a plain download, with LICENSE, NOTICE, SHA256SUMS and PROVENANCE.md
+# Compare every path the cache serves with the local build: hash and signature
+cache-verify:
+    scripts/verify-cache.sh https://{{ CACHIX_CACHE }}.cachix.org "{{ CACHIX_KEY }}" "{{ GC_ROOTS }}"/publish "{{ GC_ROOTS }}"/publish-*
+
+# The compiler as a plain download, with its licences, SHA256SUMS and PROVENANCE.md
 release-assets: _published-commit
     nix build .#release-assets --out-link .gc-roots/release-assets
     ls -l .gc-roots/release-assets/
@@ -143,8 +162,8 @@ release-assets: _published-commit
 # Internal helpers
 # ==============================================================================
 
-# What gets published must be what a public commit builds: a clean tree at a
-# commit some remote branch contains.
+# Publish only from a clean tree at a commit GitHub's main contains, asked of
+# GitHub now rather than of a remote-tracking ref that may be stale.
 [private]
 _published-commit:
     #!/usr/bin/env bash
@@ -153,7 +172,8 @@ _published-commit:
         echo "uncommitted changes: commit and push first" >&2
         exit 1
     fi
-    if [ -z "$(git branch -r --contains HEAD)" ]; then
-        echo "$(git rev-parse --short HEAD) is on no remote branch: push it first" >&2
+    git fetch -q https://github.com/tomasz-feliksik/rattle-nix.git main
+    if ! git merge-base --is-ancestor HEAD FETCH_HEAD; then
+        echo "$(git rev-parse --short HEAD) is not on GitHub's main: merge and push it first" >&2
         exit 1
     fi
