@@ -112,6 +112,13 @@ token. It builds into GC roots under `.gc-roots/` (a scheduled `nix-gc` removed 
 closures with what the cache serves, by NAR hash and signature: `cachix push` skips a path the cache already holds, so
 its success would not reveal one planted there earlier. Paths this machine already had keep whatever origin they had.
 
+`just cache-verify` alone compares the roots of the last local `just cache-push`, which may be older than `main`.
+
+**Removing a path**: in the Cachix dashboard, the cache's Search tab (`app.cachix.org/cache/rattle-nix#search`), as an
+admin: paste the full store path; Delete is the last, untitled column. The publishing token cannot do it: the API call,
+`DELETE /api/v1/cache/rattle-nix/<hash>.narinfo`, answers 403 (2026-12-22). Whoever uses a commit that names a removed
+path builds it from source.
+
 **A release**, once the owner accepts the reproducibility evidence (README, Trust assumptions): so far one machine has
 built the compiler twice with identical output (2026-12-22), and no second machine has built it:
 

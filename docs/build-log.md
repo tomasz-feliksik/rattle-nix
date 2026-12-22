@@ -392,3 +392,9 @@ found the gaps below. Each new guard was broken on purpose once.
   gives 5), not in a bootstrap.
 - A new project from `rattle-sdk-init`: first `bazel run` 164 s, exit 0. With `max` broken, the build fails in 2 s with
   a counterexample.
+- `b310d27` published: both pipelines green, the served `rattle` has the binary `d1f3a4fe…`. The owner then deleted from
+  Cachix the paths without the full texts: `rattle` `fbzbqkcg`, `antt` `s1gwrvbx`, `rattle-sdk` `il9bzima` and
+  `32qd5j91`. All four answer 404. Three helper paths of the old SDK are gone too, though nobody named them. The 322
+  paths of the current packages all match, with fresh lookups.
+- `verify-cache.sh` had passed on the deleted paths: Nix answered from its lookup cache. It now uses an empty one per
+  run. On the deleted roots the old script exits 0 and the new one 1, naming 6 missing paths.

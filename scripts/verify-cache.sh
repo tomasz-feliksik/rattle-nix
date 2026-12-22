@@ -52,8 +52,12 @@ check_path() {
 }
 export -f nar_hash check_path
 
-report=$(mktemp)
-trap 'rm -f "$report"' EXIT
+# Nix remembers for weeks what a cache served. Without a lookup cache of its
+# own, this check passed on paths deleted from the cache (2026-12-22).
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+export XDG_CACHE_HOME="$work/cache"
+report="$work/report"
 paths=$(nix path-info -r "$@" | sort -u)
 # shellcheck disable=SC2016  # expanded by the inner bash
 xargs -P 16 -I{} bash -c 'check_path "$1"' _ {} <<<"$paths" >"$report"
