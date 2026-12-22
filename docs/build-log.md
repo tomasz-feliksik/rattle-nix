@@ -306,3 +306,15 @@ Everything that needs no account, as `docs/binary-cache.md` describes; the cache
 - The signature holds: `nix copy --from https://rattle-nix.cachix.org` of the compiler into a fresh store, trusting only
   the cache's key → exit 0, binary sha256 `d1f3a4fe…`. Mutation: trusting cache.nixos.org's key instead → exit 1,
   `lacks a signature by a trusted key`.
+
+## 2026-12-22 — the first release; `main` protected
+
+- `main` fast-forwarded to `460a856` (the cache docs); hosted CI green. The merged branches `feat/antt-standalone` and
+  `docs/cache-live` deleted locally and on GitHub, each first confirmed an ancestor of `main`.
+- Ruleset `main: no force-push, no deletion` (id 30200822) on the default branch, rules `non_fast_forward` and
+  `deletion`, no bypass actors, so it binds administrators too. Not tested by a force-push, which would rewrite `main`
+  if the rule failed; GitHub's `rules/branches/main` lists both rules in force.
+- `just release-assets` at `460a856`: `SHA256SUMS` verifies; `PROVENANCE.md` names upstream `3237c149…` and rattle-nix
+  `460a8561…`. Release `rattle-0-unstable-2026-12-17` created with `gh release create`, tag on `460a856`, not a draft or
+  a prerelease, five assets. Downloaded back with `gh release download` into an empty directory: `sha256sum -c` OK for
+  all three, the binary is `static-pie linked`, `--help` exits 0.

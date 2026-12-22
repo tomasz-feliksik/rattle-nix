@@ -2,7 +2,8 @@
 
 **Status (2026-12-22): the cache is live.** `rattle-nix.cachix.org` serves `rattle`, `antt` and `rattle-sdk` at `main`
 `e59af0e`, signed with the key below; the README tells users how to add it. Pushed by hand from the build machine; the
-runner that would push on every `main` is still to do (§ Setting up). No GitHub release yet.
+runner that would push on every `main` is still to do (§ Setting up). The first GitHub release is
+`rattle-0-unstable-2026-12-17`, from `main` `460a856`.
 
 Two channels, for two kinds of user:
 
@@ -78,9 +79,8 @@ upstream's own Bazel setup. That path is not tested here: this machine runs NixO
 1. **First push** (done 2026-12-22, by hand, at `e59af0e`). The runner fills the cache on the next push to `main`, or
    run the workflow by hand (`workflow_dispatch`). Without a runner, push from a machine that has built everything:
    `CACHIX_AUTH_TOKEN=… nix develop .#ci --command just cache-push`.
-1. **Then the README** (cache part done 2026-12-22): add the cache under Installation (§ Using the cache, with the real
-   key) and the release under a "Without Nix" heading, and say in Trust assumptions who builds and signs what the cache
-   serves.
+1. **Then the README** (done 2026-12-22): add the cache under Installation (§ Using the cache, with the real key) and
+   the release under a "Without Nix" heading, and say in Trust assumptions who builds and signs what the cache serves.
 
 ## Publishing
 

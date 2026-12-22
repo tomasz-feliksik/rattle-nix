@@ -20,8 +20,8 @@ inputs are present. The implementation plan is [docs/implementation-brief.md](do
 
 Upstream baseline: `anthropics/rattle` at `3237c1496bb7566637d2bacf51c67d8c984d4e56`, pinned in `flake.nix`.
 
-A binary cache serves the compiler, AnTT and the SDK (§ Installation), so nothing needs building. Plain downloads of the
-compiler, for use without Nix, are prepared but not published yet: [docs/binary-cache.md](docs/binary-cache.md).
+A binary cache serves the compiler, AnTT and the SDK (§ Installation), so nothing needs building. The compiler is also a
+plain download, for use without Nix (§ Installation, Without Nix).
 
 ## Requirements
 
@@ -68,6 +68,21 @@ nix build github:tomasz-feliksik/rattle-nix#rattle         # bin/rattle
 nix build github:tomasz-feliksik/rattle-nix#antt           # standalone AnTT
 nix develop github:tomasz-feliksik/rattle-nix              # the SDK shell
 ```
+
+### Without Nix
+
+Each [release](https://github.com/tomasz-feliksik/rattle-nix/releases) carries the compiler as one static executable,
+with upstream's `LICENSE` and `NOTICE`, `SHA256SUMS`, and `PROVENANCE.md`, which names the upstream and rattle-nix
+commits it was built from and the command that rebuilds it. One release per upstream pin; the first is
+`rattle-0-unstable-2026-12-17`.
+
+```bash
+gh release download rattle-0-unstable-2026-12-17 --repo tomasz-feliksik/rattle-nix
+sha256sum -c SHA256SUMS
+```
+
+The compiler expects upstream's tree around it: put it at `rattle/build/rattle` in a checkout of the upstream revision
+`PROVENANCE.md` names, beside `antt/` and `x86-model/`.
 
 ### On NixOS
 
