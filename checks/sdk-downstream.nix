@@ -4,6 +4,8 @@
 # 1. `rattle-sdk-init` makes a project with no parent checkout, `bazel run
 #    //:program` builds it with its proof of `max` checked, and the program
 #    exits 0.
+# 1. `bazel run //:program.dev`, the script that rechecks a crate as it is
+#    edited, starts and passes. Bazel generates it with a shebang of its own.
 # 1. A copy with a false but well-typed postcondition (`result ≡ x`, which
 #    fails when x < y) must fail its proof, and on that obligation: the build
 #    fails, and the log names `max`'s goal and the tactic's verdict. A missing
@@ -12,11 +14,13 @@
 #    of the first build can be reused.
 {
   runCommandCC,
+  util-linux,
   rattle-sdk,
   bazelRustToolchain,
 }:
 runCommandCC "rattle-sdk-downstream" {
-  nativeBuildInputs = [rattle-sdk];
+  # The .dev script takes a lock with flock.
+  nativeBuildInputs = [rattle-sdk util-linux];
 } ''
   # A home with a space in it, and an rc file left by an SDK whose toolchain is
   # gone: the wrapper must quote the one and replace the other.
@@ -35,10 +39,17 @@ runCommandCC "rattle-sdk-downstream" {
     # `bazel run` exits with the program's status.
     bazel --output_user_root="$TMPDIR/bazel" run "''${flags[@]}" //:program > "$TMPDIR/good.log" 2>&1
   ) || status=$?
+  devStatus=0
+  (
+    cd project
+    bazel --output_user_root="$TMPDIR/bazel" run "''${flags[@]}" //:program.dev > "$TMPDIR/dev.log" 2>&1
+  ) || devStatus=$?
   (cd project && bazel --output_user_root="$TMPDIR/bazel" shutdown)
-  cat "$TMPDIR/good.log"
+  cat "$TMPDIR/good.log" "$TMPDIR/dev.log"
   test "$status" -eq 0
   grep -q 'INFO: Build completed successfully' "$TMPDIR/good.log"
+  test "$devStatus" -eq 0
+  grep -q 'program passes its trial' "$TMPDIR/dev.log"
 
   rattle-sdk-init false-contract
   sed -i 's/ensures { result ≡ specs.larger x y }/ensures { result ≡ x }/' false-contract/src/main.rt
@@ -56,5 +67,5 @@ runCommandCC "rattle-sdk-downstream" {
   grep -q 'the goal fails, where it asks for `max-ensures-as-written' "$TMPDIR/false.log"
 
   mkdir -p "$out"
-  cp "$TMPDIR/good.log" "$TMPDIR/false.log" "$out/"
+  cp "$TMPDIR/good.log" "$TMPDIR/dev.log" "$TMPDIR/false.log" "$out/"
 ''

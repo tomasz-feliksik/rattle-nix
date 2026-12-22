@@ -39,6 +39,9 @@
     chmod -R u+w "$sdk"
     # Bazel actions run rattle/bazel/*.sh directly; NixOS has no /bin/bash.
     patchShebangs "$sdk/rattle"
+    # NAME.dev's script is text inside a rule, which patchShebangs does not see.
+    substituteInPlace "$sdk/rattle/bazel/dev.bzl" \
+      --replace-fail '"""#!/bin/bash' '"""#!${lib.getExe bash}'
     mkdir -p "$sdk/rattle/build"
     ln -s ${lib.getExe rattle} "$sdk/rattle/build/rattle"
     ln -s ${bazelRepositoryCache} "$sdk/repository-cache"

@@ -398,3 +398,11 @@ found the gaps below. Each new guard was broken on purpose once.
   paths of the current packages all match, with fresh lookups.
 - `verify-cache.sh` had passed on the deleted paths: Nix answered from its lookup cache. It now uses an empty one per
   run. On the deleted roots the old script exits 0 and the new one 1, naming 6 missing paths.
+
+## 2026-12-22 — `.dev` starts on NixOS
+
+- `bazel run //:program.dev`, upstream's quick recheck, failed on NixOS with `/bin/bash: bad interpreter`:
+  `rattle/bazel/dev.bzl` writes that shebang from a string, which `patchShebangs` does not see. The SDK now substitutes
+  it, and its build fails if upstream changes the line.
+- `checks.sdk-downstream` runs `.dev` too. Without the fix it fails on that same error; with it, it passes. No other
+  rule in `rattle/` writes `#!/bin/bash`. Only `rattle-sdk` changes; the compiler and AnTT keep their derivations.

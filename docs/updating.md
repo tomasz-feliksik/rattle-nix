@@ -39,12 +39,12 @@ The steps below follow this order. The lists are the whole surface; when an upda
 **Checks that quote upstream's wording.** A change of phrase upstream turns these red with nothing broken. Read the log,
 then update the quote; never delete the assertion:
 
-| Check                               | Quotes                                                                                         |
-| ----------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `checks/antt.nix`                   | `axioms: none`                                                                                 |
-| `checks/sdk-downstream.nix`         | three lines of the failed proof's report (`grind_qf`, `max-ensures-as-written`)                |
-| `checks/bazel-offline.nix`          | Bazel's `INFO: Analyzed …` and `Selected …`, and the path line of `tests/outside/MODULE.bazel` |
-| `packages/bazel-rust-toolchain.nix` | `iso_date` in the BUILD file rules_rust writes                                                 |
+| Check                               | Quotes                                                                                                              |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `checks/antt.nix`                   | `axioms: none`                                                                                                      |
+| `checks/sdk-downstream.nix`         | three lines of the failed proof's report (`grind_qf`, `max-ensures-as-written`), and `passes its trial` from `.dev` |
+| `checks/bazel-offline.nix`          | Bazel's `INFO: Analyzed …` and `Selected …`, and the path line of `tests/outside/MODULE.bazel`                      |
+| `packages/bazel-rust-toolchain.nix` | `iso_date` in the BUILD file rules_rust writes                                                                      |
 
 **Not tied to upstream**, updated on their own, one kind per commit:
 
@@ -191,13 +191,14 @@ so publish only the full bootstrap.
 
 Each is in place for a measured reason (see `build-log.md`); none patches upstream's source beyond shebangs.
 
-| Workaround                                                   | Why                                                                                           | Drop when                                                         |
-| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `patchShebangs` on upstream's tree                           | Its scripts start with `#!/bin/bash`, absent on NixOS and in the sandbox                      | Upstream uses `#!/usr/bin/env bash` (still absent in the sandbox) |
-| Bazel 9.3.3 for upstream's 9.3.1 (`USE_BAZEL_VERSION`)       | nixpkgs ships 9.3.3; nixpkgs' launcher refuses a mismatched `.bazelversion`                   | nixpkgs and upstream agree                                        |
-| `--override_repository=<rules_rust's nightly repository>=…`  | rules_rust's own rustc expects `/lib64/ld-linux-x86-64.so.2`; the Nix one is autoPatchelfed   | rules_rust can run on NixOS unpatched                             |
-| `--spawn_strategy=processwrapper-sandbox` (sandboxed checks) | Bazel's `linux-sandbox` cannot mount `/sys` inside the Nix sandbox                            | Bazel or Nix allows that mount                                    |
-| `packages/bazel-tools.nix` (`rattle-smoke` only)             | Bazel's test wrapper starts with `#!/usr/bin/env bash`; the Nix sandbox has no `/usr/bin/env` | Bazel's embedded scripts stop assuming `/usr/bin/env`             |
-| Downstream copy of upstream's `rust.toolchain(…)` call       | rules_rust reads toolchain settings only from the root module                                 | rules_rust takes a dependency's settings for downstream roots     |
-| Upstream's lockfile seeds a downstream project               | Without it, Bazel downloads each module's `metadata.json`, which cannot be pinned             | Bazel resolves from the repository cache alone                    |
-| SDK copies the repository cache to `~/.cache/rattle-sdk/`    | Bazel 9 locks its repository cache, so a read-only store path fails                           | Bazel can read a cache it cannot write                            |
+| Workaround                                                   | Why                                                                                           | Drop when                                                               |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `patchShebangs` on upstream's tree                           | Its scripts start with `#!/bin/bash`, absent on NixOS and in the sandbox                      | Upstream uses `#!/usr/bin/env bash` (still absent in the sandbox)       |
+| The shebang inside `rattle/bazel/dev.bzl` (SDK only)         | The script of `NAME.dev` is text in a rule, so `patchShebangs` misses its `#!/bin/bash`       | Upstream's rule writes a shebang that works on NixOS and in the sandbox |
+| Bazel 9.3.3 for upstream's 9.3.1 (`USE_BAZEL_VERSION`)       | nixpkgs ships 9.3.3; nixpkgs' launcher refuses a mismatched `.bazelversion`                   | nixpkgs and upstream agree                                              |
+| `--override_repository=<rules_rust's nightly repository>=…`  | rules_rust's own rustc expects `/lib64/ld-linux-x86-64.so.2`; the Nix one is autoPatchelfed   | rules_rust can run on NixOS unpatched                                   |
+| `--spawn_strategy=processwrapper-sandbox` (sandboxed checks) | Bazel's `linux-sandbox` cannot mount `/sys` inside the Nix sandbox                            | Bazel or Nix allows that mount                                          |
+| `packages/bazel-tools.nix` (`rattle-smoke` only)             | Bazel's test wrapper starts with `#!/usr/bin/env bash`; the Nix sandbox has no `/usr/bin/env` | Bazel's embedded scripts stop assuming `/usr/bin/env`                   |
+| Downstream copy of upstream's `rust.toolchain(…)` call       | rules_rust reads toolchain settings only from the root module                                 | rules_rust takes a dependency's settings for downstream roots           |
+| Upstream's lockfile seeds a downstream project               | Without it, Bazel downloads each module's `metadata.json`, which cannot be pinned             | Bazel resolves from the repository cache alone                          |
+| SDK copies the repository cache to `~/.cache/rattle-sdk/`    | Bazel 9 locks its repository cache, so a read-only store path fails                           | Bazel can read a cache it cannot write                                  |
