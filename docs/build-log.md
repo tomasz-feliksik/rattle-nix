@@ -345,3 +345,7 @@ found the gaps below. Each new guard was broken on purpose once.
 - **Not done:** notices inside the `rattle` and `antt` outputs and `NIX_BUILD_CORES` in the bootstrap (both change the
   compiler's hash, so they wait for the next upstream bump); immutable releases, a tag ruleset and stricter Actions
   settings on GitHub; a second machine.
+- **The release, completed the same day.** `rattle-0-unstable-2026-12-17` gained
+  `rattle-0-unstable-2026-12-17-x86_64-linux-notices.tar.gz`; `SHA256SUMS` and `PROVENANCE.md` were replaced to list it.
+  Built at `cf582db`, which `PROVENANCE.md` now names; the tag stays on `460a856`. The binary, `LICENSE` and `NOTICE`
+  are byte-identical to the first upload. Downloaded back: `sha256sum -c` OK for all four files.
