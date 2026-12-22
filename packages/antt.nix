@@ -14,6 +14,7 @@
   lib,
   makeRustPlatform,
   toolchain,
+  rattle-notices,
   rattle-src,
   version,
 }: let
@@ -21,6 +22,7 @@
     cargo = toolchain;
     rustc = toolchain;
   };
+  anttCrates = rustPlatform.importCargoLock {lockFile = "${rattle-src}/antt/Cargo.lock";};
 in
   rustPlatform.buildRustPackage {
     pname = "antt";
@@ -46,7 +48,22 @@ in
       # antt/README.md asks ("copy folders such as lib/ with cp -rL").
       mkdir -p "$out/share/antt"
       cp -rL lib "$out/share/antt/lib"
-      install -Dm644 -t "$out/share/doc/antt" LICENSE NOTICE.md
+      # NOTICE.md names its texts as third_party/…, beside itself.
+      doc="$out/share/doc/antt"
+      install -Dm644 -t "$doc" LICENSE NOTICE.md
+      cp -r ${rattle-notices}/notices/antt/third_party ${rattle-notices}/notices/toolchain "$doc/"
+
+      # The crates: Rust's standard library's, then every one in Cargo.lock,
+      # more than the binaries link. The compiler's set lacks some (mimalloc).
+      cp -r --no-preserve=mode ${rattle-notices}/notices/crates "$doc/crates"
+      for crate in ${anttCrates}/*/; do
+        name=$(basename "$crate")
+        found=$(cd -L "$crate" && find -L . -type f -regextype posix-extended \
+          -regex '.*/((UN)?LICEN[CS]E|NOTICE|COPY|AUTHORS)[^/]*')
+        [ -n "$found" ] || { echo "antt: $name has no licence file" >&2; exit 1; }
+        mkdir -p "$doc/crates/$name"
+        (cd -L "$crate" && xargs cp -L --no-preserve=mode --parents -t "$doc/crates/$name") <<< "$found"
+      done
     '';
 
     meta = {

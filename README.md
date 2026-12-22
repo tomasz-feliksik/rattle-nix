@@ -15,7 +15,7 @@ inputs are present. The implementation plan is [docs/implementation-brief.md](do
 | --------- | ----------------------------------------------------- | -------------------------------------------------------------------------- |
 | A         | `packages.x86_64-linux.toolchain`, `checks.toolchain` | Built and passing — see [docs/build-log.md](docs/build-log.md)             |
 | B         | `packages.x86_64-linux.antt`, `checks.antt`           | Built; `checks.antt` passing                                               |
-| C         | `packages.x86_64-linux.rattle` (full bootstrap)       | Built; stages 4 and 5 equal (2 h 47 min on 32 threads)                     |
+| C         | `packages.x86_64-linux.rattle`, `rattle-bootstrap`    | Built; stages 4 and 5 equal (2 h 47 min on 32 threads)                     |
 | D         | `packages.x86_64-linux.rattle-sdk`, SDK dev shell     | SDK built; smoke tests, downstream project and false contract pass offline |
 
 Upstream baseline: `anthropics/rattle` at `3237c1496bb7566637d2bacf51c67d8c984d4e56`, pinned in `flake.nix`.
@@ -94,8 +94,10 @@ d1f3a4fe775e090cf5aea9930d5a35e694679372661772f3e90e0321d9f6937f
 
 ### On NixOS
 
-Add the flake as an input and install a package from it. Leave its `nixpkgs` unfollowed: following yours changes every
-derivation's hash, so the compiler is rebuilt against your nixpkgs, and the binary cache no longer matches.
+Add the flake as an input and install a package from it. The compiler and AnTT are built from a nixpkgs of their own
+(`nixpkgs-bootstrap`), so they come from the binary cache even if you make this flake's `nixpkgs` follow yours. The SDK
+does not: following rebuilds it, which takes minutes. Never make `nixpkgs-bootstrap` follow anything: that rebuilds the
+compiler.
 
 ```nix
 {
@@ -179,8 +181,9 @@ upstream's tree at the locked revision.
 - **The release.** Releases published after 2026-12-22 are immutable: GitHub refuses changes to their files. The first
   one, `rattle-0-unstable-2026-12-17`, predates that, so the owner's account can still replace its files. The binary's
   hash above, in git history, and a rebuild are the checks that do not depend on the release page.
-- **Reproducibility.** On one machine: a second, independent build of the compiler (`nix build --rebuild .#rattle`,
-  2026-12-22) produced the same output, byte for byte, and the same binary hash. No second machine has built it yet.
+- **Reproducibility.** On one machine: a second, independent build of the compiler (`nix build --rebuild` on the
+  bootstrap, 2026-12-22) produced the same output, byte for byte, and the same binary hash. No second machine has built
+  it yet.
 
 ## Troubleshooting
 
@@ -234,5 +237,5 @@ Rattle itself, see upstream.
 
 Apache-2.0, the same licence as upstream — see [LICENSE](LICENSE). Upstream Rattle and AnTT carry their own `LICENSE`
 and `NOTICE` files; those travel with anything redistributed from them. The compiler also links code under other
-licences (Rust's standard library, crates, musl, LLVM's libunwind): `nix build .#rattle-notices` collects them with
-upstream's own script, and each release carries the result.
+licences (Rust's standard library, crates, musl, LLVM's libunwind): upstream's own script collects their texts, which
+are installed in `share/doc/rattle/notices`, and in `share/doc/antt` for AnTT, and attached to each release.

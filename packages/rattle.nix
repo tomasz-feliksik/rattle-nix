@@ -1,101 +1,20 @@
-# The Rattle compiler, built by upstream's full bootstrap (rattle/bootstrap.sh):
-# stage 0 is a musl AnTT built by Cargo, stage 1 a minimal compiler AnTT builds
-# from the reference implementation and a proved backend, stages 2–5 the
-# compiler building itself; stages 4 and 5 must be byte-identical.
+# The compiler as published: the bootstrap's binary (rattle-bootstrap.nix),
+# byte for byte, with the licences and notices of everything linked into it.
 #
-# Upstream estimates 4–6 h on 12 cores and 32 GiB RAM. The derivation runs the
-# script unchanged; Nix's part is only what the sandbox lacks:
-#
-# 1. Interpreters. Scripts that run each other (RUSTC_WRAPPER=for-musl.sh,
-#    hash_sources.sh, stage0.sh, …) start with #!/bin/bash. patchShebangs
-#    rewrites those headers only; the source hashes the bootstrap computes
-#    cover *.rt and *.antt files, not scripts (steps.sh hash_compiler,
-#    hash_logic).
-# 1. Crates. Cargo resolves from the crates AnTT's package already vendored
-#    from antt/Cargo.lock, offline, through $CARGO_HOME/config.toml — the one
-#    Cargo setting build_image's `env -i` passes on. Upstream's own lock edits
-#    (the mimalloc patch, the copied image lock) and require_same_crates stay.
-# 1. A writable HOME and a C-locale build tree; the source is the whole
-#    checkout, because the compiler expects sibling antt/ and x86-model/.
+# Two derivations, because the texts must be able to change without another
+# three-hour bootstrap. The binary names no store path, so nothing here refers
+# to the bootstrap's output and nobody downloads it.
 {
   lib,
-  stdenv,
-  bash,
-  coreutils,
-  diffutils,
-  findutils,
-  gawk,
-  gnugrep,
-  gnused,
-  toolchain,
-  antt,
-  rattle-src,
-  version,
+  runCommand,
+  rattle-bootstrap,
+  rattle-notices,
 }:
-stdenv.mkDerivation {
+runCommand "rattle-${rattle-bootstrap.version}" {
   pname = "rattle";
-  inherit version;
-
-  src = rattle-src;
-
-  strictDeps = true;
-  nativeBuildInputs = [
-    toolchain
-    bash
-    coreutils
-    diffutils
-    findutils
-    gawk
-    gnugrep
-    gnused
-  ];
-
-  # Hours of work that schedule their own parallelism (steps.sh sizes stage 1
-  # by MemAvailable at 4.3 GB per job; JOBS overrides it).
-  requiredSystemFeatures = ["big-parallel"];
-
-  postPatch = ''
-    patchShebangs --build rattle
-  '';
-
-  configurePhase = ''
-    runHook preConfigure
-    export HOME="$TMPDIR/home" CARGO_HOME="$TMPDIR/cargo"
-    mkdir -p "$HOME" "$CARGO_HOME"
-    cat > "$CARGO_HOME/config.toml" <<EOF_CARGO
-    [source.crates-io]
-    replace-with = "vendored-sources"
-
-    [source.vendored-sources]
-    directory = "${antt.cargoDeps}"
-
-    [net]
-    offline = true
-    EOF_CARGO
-    runHook postConfigure
-  '';
-
-  buildPhase = ''
-    runHook preBuild
-    bash rattle/bootstrap.sh
-    runHook postBuild
-  '';
-
-  installPhase = ''
-    runHook preInstall
-    install -Dm755 rattle/build/rattle "$out/bin/rattle"
-    install -Dm644 -t "$out/share/doc/rattle" LICENSE NOTICE
-    runHook postInstall
-  '';
-
-  # The installed compiler must be the bootstrap's bytes: no stripping, no
-  # interpreter or RPATH rewriting, and a check that fixup kept them.
-  dontStrip = true;
-  dontPatchELF = true;
-  postFixup = ''
-    cmp rattle/build/rattle "$out/bin/rattle"
-  '';
-
+  inherit (rattle-bootstrap) version;
+  allowedReferences = [];
+  passthru = {inherit (rattle-bootstrap) src;};
   meta = {
     description = "Rattle, a verified Rust-like systems language (full bootstrap from AnTT)";
     homepage = "https://github.com/anthropics/rattle";
@@ -103,4 +22,9 @@ stdenv.mkDerivation {
     mainProgram = "rattle";
     platforms = ["x86_64-linux"];
   };
-}
+} ''
+  install -Dm755 -t "$out/bin" ${rattle-bootstrap}/bin/rattle
+  mkdir -p "$out/share/doc/rattle"
+  cp ${rattle-bootstrap}/share/doc/rattle/{LICENSE,NOTICE} "$out/share/doc/rattle/"
+  cp -r ${rattle-notices}/notices "$out/share/doc/rattle/notices"
+''

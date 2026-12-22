@@ -48,12 +48,13 @@ then update the quote; never delete the assertion:
 
 **Not tied to upstream**, updated on their own, one kind per commit:
 
-| Place                                 | Note                                                                                                    |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `nixpkgs`, `rust-overlay` in the lock | `nixpkgs` changes the compiler's hash: a new bootstrap, a new cache push. It can also move Bazel        |
-| `treefmt-nix` in the lock             | may reformat files; run `just fmt`                                                                      |
-| `.github/workflows/*.yml`             | actions are pinned by commit, with the version in a comment: change both, and compare them with the tag |
-| The comments naming Bazel 9.3.x       | `packages/bazel.nix`, `checks/bazel-offline.nix`, the workarounds table below                           |
+| Place                               | Note                                                                                                                                                                                                                   |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `nixpkgs` in the lock               | the SDK, Bazel, the shells and the linters. Never the compiler; it can move Bazel                                                                                                                                      |
+| `nixpkgs-bootstrap`, `rust-overlay` | what the compiler and AnTT are built with: a new bootstrap and cache push. Move them with an upstream update, or alone for a security fix in what they supply (AnTT links its glibc; the compiler links nothing of it) |
+| `treefmt-nix` in the lock           | may reformat files; run `just fmt`                                                                                                                                                                                     |
+| `.github/workflows/*.yml`           | actions are pinned by commit, with the version in a comment: change both, and compare them with the tag                                                                                                                |
+| The comments naming Bazel 9.3.x     | `packages/bazel.nix`, `checks/bazel-offline.nix`, the workarounds table below                                                                                                                                          |
 
 ## 1. Read what changed upstream
 
@@ -86,8 +87,10 @@ Edit the commit in `flake.nix` (`inputs.rattle-src.url`), then:
 nix flake lock          # records the new commit; other inputs stay where they are
 ```
 
-The package version (`0-unstable-YYYY-MM-DD`) is the commit's date and follows by itself. Update `nixpkgs` or
-`rust-overlay` in a separate change, unless the new nightly is missing from the locked `rust-overlay`.
+The package version (`0-unstable-YYYY-MM-DD`) is the commit's date and follows by itself. Update `nixpkgs-bootstrap` and
+`rust-overlay` in the same change: the bootstrap runs anyway, so this is when moving them costs nothing extra. For
+`nixpkgs-bootstrap`, edit its revision in `flake.nix`; `rust-overlay` needs `nix flake update rust-overlay`, and must be
+new enough to know the nightly.
 
 ## 3. The Rust toolchain
 
@@ -145,15 +148,15 @@ from `library/Cargo.lock` in `rust-lang/rust` at the nightly's commit (`rustc -v
 (`compiler_builtins`) has its checksum in the crates.io index. The script itself fails on a licence it does not know or
 a crate without a licence file: read what it names before allowing it.
 
-At the next bump, which rebuilds the compiler anyway, also put the notices inside the `rattle` and `antt` outputs, so
-the cache carries them with each path, and pass `NIX_BUILD_CORES` to the bootstrap: today it sizes its own jobs from the
-machine's cores and memory and ignores `--cores`.
+The texts are installed in `rattle` and `antt`, so every copy carries them. `rattle` is the bootstrap's binary
+(`rattle-bootstrap`) plus those files: a change to them costs seconds, not a bootstrap. AnTT links crates the compiler
+does not, so `packages/antt.nix` adds every crate of `antt/Cargo.lock`, and fails on one without a licence file.
 
 ## 6. Build and check
 
 ```bash
 nix build -L .#rattle               # the full bootstrap, ~3 h on 32 threads
-nix build -L --rebuild .#rattle     # again, compared byte for byte with the first
+nix build -L --rebuild .#rattle-bootstrap  # again, compared byte for byte with the first
 just test-antt
 just test-rattle-smoke
 just test-sdk-downstream
@@ -173,6 +176,16 @@ From `main`, after the merge ([binary-cache.md](binary-cache.md) § Publishing h
 1. Download the draft into an empty directory and run `sha256sum -c SHA256SUMS`. Then publish it: after that its files
    cannot change.
 1. Update the README's release name and hash, and `binary-cache.md`'s figures (§ Every place to check).
+
+## What costs a bootstrap
+
+Three hours, so know it before changing one: upstream's source, `nixpkgs-bootstrap`, `rust-overlay` when it changes the
+nightly's derivation, `packages/toolchain.nix` and `packages/rattle-bootstrap.nix`. Nothing else should. To check before
+building, compare `nix eval --raw .#rattle-bootstrap.drvPath` before and after the change.
+
+To see whether a new upstream revision builds at all, its script accepts an existing compiler
+(`bootstrap.sh path/to/rattle`) and skips AnTT's slow first stage. Not tried here. That run trusts the given compiler,
+so publish only the full bootstrap.
 
 ## Workarounds and when to drop them
 
