@@ -176,8 +176,9 @@ upstream's tree at the locked revision.
   After each push, `just cache-verify` compares the hash and signature of every path the cache serves with the build on
   that machine. The first push (2026-12-22) was made before publishing was limited to inputs from cache.nixos.org; the
   machine also trusted other caches then.
-- **The release.** The owner's GitHub account can replace a release's files, and nothing signs them. The binary's hash
-  above, in git history, and a rebuild are the checks that do not depend on the release page.
+- **The release.** Releases published after 2026-12-22 are immutable: GitHub refuses changes to their files. The first
+  one, `rattle-0-unstable-2026-12-17`, predates that, so the owner's account can still replace its files. The binary's
+  hash above, in git history, and a rebuild are the checks that do not depend on the release page.
 - **Reproducibility.** On one machine: a second, independent build of the compiler (`nix build --rebuild .#rattle`,
   2026-12-22) produced the same output, byte for byte, and the same binary hash. No second machine has built it yet.
 
@@ -212,17 +213,22 @@ Run every command inside a dev shell: `nix develop .#ci --command just <recipe>`
 
 ### What runs where
 
-| Tier                | What                                                                                                         | Where                                                            |
-| ------------------- | ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
-| Evaluation and lint | `just check`: formatting, markdownlint, statix, every output evaluated, the toolchain check                  | GitHub Actions, on pull requests and `main`                      |
-| Builds              | `antt`, `rattle`, `rattle-sdk`                                                                               | Locally or on a builder you provide                              |
-| Proof tests         | `just test-antt`, `test-bazel-offline`, `test-bazel-antt`, `test-rattle-smoke`, `test-sdk-downstream`        | Locally; the last two need the compiler built first              |
-| All checks, cache   | `just check-full` (every check, compiler included), then `just cache-push`                                   | Self-hosted runner on `main`; not enabled yet, so pushed by hand |
-| Extended, not run   | Upstream's full suite (`bazel test //...`), the compiler's own proofs, the backend recheck, a second machine | —                                                                |
+| Tier                | What                                                                                                         | Where                                               |
+| ------------------- | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------- |
+| Evaluation and lint | `just check`: formatting, markdownlint, statix, every output evaluated, the toolchain check                  | GitHub Actions, on pull requests and `main`         |
+| Builds              | `antt`, `rattle`, `rattle-sdk`                                                                               | Locally or on a builder you provide                 |
+| Proof tests         | `just test-antt`, `test-bazel-offline`, `test-bazel-antt`, `test-rattle-smoke`, `test-sdk-downstream`        | Locally; the last two need the compiler built first |
+| All checks, cache   | `just check-full` (every check, compiler included), then `just cache-push`                                   | Self-hosted runner, on `main` only                  |
+| Extended, not run   | Upstream's full suite (`bazel test //...`), the compiler's own proofs, the backend recheck, a second machine | —                                                   |
 
 A hosted runner cannot fit the bootstrap, so the hosted CI proves only that everything evaluates and the cheap checks
 pass: a green `check` run says nothing about whether the compiler builds. The `cache` workflow is the one that builds
-everything, on a self-hosted runner, and it is off until that runner exists.
+everything, on a self-hosted runner; a push that changes only documentation skips it.
+
+## Security
+
+Report a vulnerability in this packaging privately, through the repository's Security tab (Report a vulnerability). For
+Rattle itself, see upstream.
 
 ## Licence
 

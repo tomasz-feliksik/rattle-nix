@@ -359,3 +359,13 @@ found the gaps below. Each new guard was broken on purpose once.
   machine is configured with, two of them on the LAN, which the runner may not reach: 5 s timeouts per miss. The script
   now passes `--option substituters ""`. Measured in a transient unit with the runner's network limits and an empty
   lookup cache; a wrong key and an unpushed path still fail.
+- With the fix on `main` (`4342e88`), the runner's `cache-push` step took 9 s, all 322 paths matching.
+
+## 2026-12-22 — GitHub settings tightened
+
+- Applied through the API and read back: ruleset `release tags: no move, no deletion` (id 30214327: `update`,
+  `deletion`, `non_fast_forward` on `rattle-*`, no bypass), immutable releases, allowed actions limited to GitHub's own
+  and `cachix/install-nix-action@*` with commit pinning required, private vulnerability reporting.
+- `rattle-0-unstable-2026-12-17` still reports `isImmutable: false`: it was published before the setting.
+- Both workflows run under the new action rules: `check` (run 51050451988, second attempt) and `cache` (51051115069)
+  succeeded. The tag ruleset was not tested against the real tag, which a failing rule would have damaged.

@@ -169,8 +169,9 @@ Then record the stage timings, the executable's hash and anything that changed i
 From `main`, after the merge ([binary-cache.md](binary-cache.md) § Publishing has the commands and what they guard):
 
 1. `just cache-push`, or let the `cache` workflow do it. It ends by comparing the whole closure with the cache.
-1. `just release-assets`, then `gh release create`: one release per upstream revision.
-1. Download the release into an empty directory and run `sha256sum -c SHA256SUMS`.
+1. `just release-assets`, then a **draft** release: one per upstream revision.
+1. Download the draft into an empty directory and run `sha256sum -c SHA256SUMS`. Then publish it: after that its files
+   cannot change.
 1. Update the README's release name and hash, and `binary-cache.md`'s figures (§ Every place to check).
 
 ## Workarounds and when to drop them

@@ -1,9 +1,9 @@
 # Sharing the builds: Cachix and release downloads
 
-**Status (2026-12-22): the cache is live.** `rattle-nix.cachix.org` serves `rattle`, `antt` and `rattle-sdk` at `main`
-`e59af0e`, signed with the key below; the README tells users how to add it. Pushed by hand from the build machine; the
-runner that would push on every `main` is still to do (§ Setting up). The first GitHub release is
-`rattle-0-unstable-2026-12-17`, from `main` `460a856`.
+**Status (2026-12-22): the cache is live.** `rattle-nix.cachix.org` serves `rattle`, `antt`, `rattle-sdk` and
+`rattle-notices`, signed with the key below; the README tells users how to add it. A self-hosted runner fills it on
+every push to `main` that changes more than documentation. The first GitHub release is `rattle-0-unstable-2026-12-17`,
+from `main` `460a856`.
 
 Two channels, for two kinds of user:
 
@@ -72,16 +72,23 @@ upstream's own Bazel setup. That path is not tested here: this machine runs NixO
    - Actions → General → fork pull request workflows: require approval for all external contributors (done 2026-12-22;
      the default approves only a first-time contributor, after which a fork's pull request could rewrite a workflow to
      run on the self-hosted runner);
-   - after the runner is active (next step), variable `RATTLE_RUNNER` = `true`. Until then `.github/workflows/cache.yml`
-     skips its job, so nothing queues for a runner that does not exist.
+   - after the runner is active (next step), variable `RATTLE_RUNNER` = `true` (done 2026-12-22). Without it
+     `.github/workflows/cache.yml` skips its job, so nothing queues for a runner that does not exist;
+   - Actions → General → allowed actions (done 2026-12-22): only GitHub's own and `cachix/install-nix-action@*`, each
+     pinned to a full commit. A workflow that uses another action fails until it is added here;
+   - rulesets, neither with a bypass, so they bind the owner too (done 2026-12-22): `main` takes no force-push or
+     deletion; a `rattle-*` tag cannot be moved or deleted;
+   - immutable releases (done 2026-12-22): a published release's files can no longer change. It applies to releases
+     published after it was enabled, so `rattle-0-unstable-2026-12-17` is not covered;
+   - Security → private vulnerability reporting (done 2026-12-22).
 1. **The runner**: a self-hosted runner labelled `rattle-nix`, on a machine with Nix, `big-parallel` and about 32 GiB.
-   For this project's machine it is drafted in `nixos-desktop-configurations`, branch
-   `feat/htgr-github-runner-rattle-nix` (story `nixos-desktop-configurations-htgr`, its `docs/GITHUB-RUNNER.md`):
-   nixpkgs' `services.github-runners`, ephemeral, `DynamicUser`, in `ci.slice`, building through the host's Nix daemon.
-   The host refuses any job that is not a push to `main` or a manual run on it, whatever the workflow says, and keeps
-   the job off its LAN; both are tested in a VM there. It needs a fine-grained token for this repository only, with
-   Administration read and write: an ephemeral runner registers again after every job, and a registration token lasts an
-   hour. The token goes into that repository's sops file; then the branch is merged and the host switched.
+   Active since 2026-12-22 on this project's machine, configured in `nixos-desktop-configurations` (story
+   `nixos-desktop-configurations-htgr`, its `docs/GITHUB-RUNNER.md`): nixpkgs' `services.github-runners`, ephemeral,
+   `DynamicUser`, in `ci.slice`, building through the host's Nix daemon. The host refuses any job that is not a push to
+   `main` or a manual run on it, whatever the workflow says, and keeps the job off its LAN; both are tested in a VM
+   there. It needs a fine-grained token for this repository only, with Administration read and write: an ephemeral
+   runner registers again after every job, and a registration token lasts an hour. The token is in that repository's
+   sops file.
 1. **First push** (done 2026-12-22, by hand, at `e59af0e`). The runner fills the cache on the next push to `main`, or
    run the workflow by hand (`workflow_dispatch`). Without a runner, push from a machine that has built everything:
    `nix develop .#ci --command just cache-push`, with the token in the file above or in `CACHIX_AUTH_TOKEN`.
@@ -110,11 +117,22 @@ built the compiler twice with identical output (2026-12-22), and no second machi
 
 ```bash
 nix develop .#ci --command just release-assets   # same guards as cache-push
-gh release create "rattle-$(nix eval --raw .#rattle.version)" .gc-roots/release-assets/* \
+version=$(nix eval --raw .#rattle.version)
+gh release create "rattle-$version" .gc-roots/release-assets/* --draft \
   --target "$(git rev-parse HEAD)" \
-  --title "Rattle compiler $(nix eval --raw .#rattle.version) (unofficial build)" \
+  --title "Rattle compiler $version (unofficial build)" \
   --notes-file .gc-roots/release-assets/PROVENANCE.md
+
+# Check the draft as a user would get it; nothing can be corrected afterwards.
+check=$(mktemp -d)
+gh release download "rattle-$version" --dir "$check"
+(cd "$check" && sha256sum -c SHA256SUMS && ls)
+
+gh release edit "rattle-$version" --draft=false
 ```
+
+A published release is immutable and its tag protected: a mistake found later needs a new release under another name.
+The draft steps have not been run yet; the first release was published directly, before those settings.
 
 Without `--target`, GitHub tags whatever `main` is at that moment, not the commit `PROVENANCE.md` names. Record the
 binary's sha256 in the README (§ Without Nix) with each release.
