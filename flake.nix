@@ -110,7 +110,7 @@
         anttCore = antt;
       };
       rattle-smoke = pkgs.callPackage ./checks/rattle-smoke.nix {inherit bazel bazelTools bazelWorkspace rattle rattle-src;};
-      sdk-downstream = pkgs.callPackage ./checks/sdk-downstream.nix {inherit rattle-sdk;};
+      sdk-downstream = pkgs.callPackage ./checks/sdk-downstream.nix {inherit rattle-sdk bazelRustToolchain;};
     };
 
     devShells.${system} = {

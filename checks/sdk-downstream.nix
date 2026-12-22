@@ -13,12 +13,17 @@
 {
   runCommandCC,
   rattle-sdk,
+  bazelRustToolchain,
 }:
 runCommandCC "rattle-sdk-downstream" {
   nativeBuildInputs = [rattle-sdk];
 } ''
-  export HOME="$TMPDIR/home"
-  mkdir -p "$HOME"
+  # A home with a space in it, and an rc file left by an SDK whose toolchain is
+  # gone: the wrapper must quote the one and replace the other.
+  export HOME="$TMPDIR/home dir"
+  sdkState="$HOME/.cache/rattle-sdk/${baseNameOf rattle-sdk.tree}"
+  mkdir -p "$sdkState"
+  echo "common --override_repository=${bazelRustToolchain.repoName}=/nix/store/gone" > "$sdkState/sdk.bazelrc"
   # linux-sandbox cannot mount /sys inside the Nix sandbox
   # (packages/bazel-workspace.nix); users' builds keep Bazel's default.
   flags=(--spawn_strategy=processwrapper-sandbox)
