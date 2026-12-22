@@ -318,3 +318,30 @@ Everything that needs no account, as `docs/binary-cache.md` describes; the cache
   `460a8561…`. Release `rattle-0-unstable-2026-12-17` created with `gh release create`, tag on `460a856`, not a draft or
   a prerelease, five assets. Downloaded back with `gh release download` into an empty directory: `sha256sum -c` OK for
   all three, the binary is `static-pie linked`, `--help` exits 0.
+
+## 2026-12-22 — a review of the repository, and what it changed
+
+An independent review (Bazel dependencies regenerated identically, all 321 NAR hashes equal, no secret in the history)
+found the gaps below. Each new guard was broken on purpose once.
+
+- **Third-party notices.** The first release and the cached `rattle` lacked the licences of what the compiler links.
+  `packages/rattle-notices.nix` runs upstream's `bootstrap/notices.sh` unchanged and offline: 18 crates, Rust's standard
+  library, musl, libunwind and the source trees' own notices, 231,970 bytes compressed. `--rebuild` gives the same
+  bytes. Without `gimli` in the lockfile: exit 1, ``no matching package named `gimli` found``. The nightly's docs are
+  read-only directories of symlinks in the store, which upstream's `cp` cannot fill, so the script sees a writable copy.
+- **The SDK's rc file** was written once per SDK tree and could name a deleted toolchain; its cache path was unquoted.
+  `checks.sdk-downstream` now starts from a stale rc file and a home directory with a space, and passes. With the old
+  wrapper: exit 1, `bad bazel_dep on module 'rattle'` (the stale file was kept). Without the quotes: exit 1,
+  `Unrecognized arguments: dir/.cache/…`.
+- **`checks.bazel-offline`** claimed to refuse another Rust toolchain but could not: errexit ignores `! grep`. It is an
+  `if` now; expecting a different name fails with `another Rust toolchain was selected`.
+- **`just cache-verify`** compares every path by hash and signature: 321 paths, 271 from the cache, 50 from
+  cache.nixos.org, 8 s. It fails for a wrong key (`UNSIGNED`), for a path not pushed (`MISSING`), and for a cache answer
+  altered in transit by a wrapper (`DIFFERS`).
+- **The publish guard** accepted any remote-tracking ref, even an invented one (exit 0). It now fetches GitHub's `main`
+  and refuses that commit (exit 1).
+- **The runner** (not active yet) could have been named by a fork's pull request. The host now refuses such jobs itself;
+  see `docs/GITHUB-RUNNER.md` and `checks/github-runner.nix` in `nixos-desktop-configurations`.
+- **Not done:** notices inside the `rattle` and `antt` outputs and `NIX_BUILD_CORES` in the bootstrap (both change the
+  compiler's hash, so they wait for the next upstream bump); immutable releases, a tag ruleset and stricter Actions
+  settings on GitHub; a second machine.

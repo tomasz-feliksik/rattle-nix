@@ -12,17 +12,19 @@ compiler (milestone C) built first.
 
 ## Layout
 
-| Path                     | Holds                                                               |
-| ------------------------ | ------------------------------------------------------------------- |
-| `flake.nix`              | Inputs, the single `x86_64-linux` package set, outputs, shell tiers |
-| `packages/toolchain.nix` | Rust nightly read from upstream `antt/rust-toolchain.toml` + musl   |
-| `packages/rattle-sdk*`   | The SDK: compiler, source tree, `bazel` wrapper, project template   |
-| `packages/bazel-*.nix`   | Offline Bazel: repository cache, Rust toolchain, workspace, tools   |
-| `packages/upstream-*`    | What upstream's `MODULE.bazel` says about Rust, read at evaluation  |
-| `checks/`                | One file per check; exposed as `checks.x86_64-linux.<name>`         |
-| `treefmt.nix`            | `nix fmt` configuration                                             |
-| `packages/release-*`     | The compiler as a download without Nix, with licence and checksums  |
-| `.github/workflows/`     | `check.yml` hosted, cheap; `cache.yml` self-hosted, all + Cachix    |
+| Path                       | Holds                                                               |
+| -------------------------- | ------------------------------------------------------------------- |
+| `flake.nix`                | Inputs, the single `x86_64-linux` package set, outputs, shell tiers |
+| `packages/toolchain.nix`   | Rust nightly read from upstream `antt/rust-toolchain.toml` + musl   |
+| `packages/rattle-sdk*`     | The SDK: compiler, source tree, `bazel` wrapper, project template   |
+| `packages/bazel-*.nix`     | Offline Bazel: repository cache, Rust toolchain, workspace, tools   |
+| `packages/upstream-*`      | What upstream's `MODULE.bazel` says about Rust, read at evaluation  |
+| `checks/`                  | One file per check; exposed as `checks.x86_64-linux.<name>`         |
+| `treefmt.nix`              | `nix fmt` configuration                                             |
+| `packages/rattle-notices*` | Licences of what the compiler links, by upstream's own script       |
+| `scripts/`                 | The Bazel dependency generator; the cache comparison                |
+| `packages/release-*`       | The compiler as a download without Nix, with licence and checksums  |
+| `.github/workflows/`       | `check.yml` hosted, cheap; `cache.yml` self-hosted, all + Cachix    |
 
 ## Decisions that differ from the house defaults
 
@@ -31,6 +33,8 @@ compiler (milestone C) built first.
 - **GitHub Actions, not GitLab CI** (2026-12-21), and evaluation/lint/cheap checks only on hosted runners: the bootstrap
   needs 4–6 h on 12 cores / 32 GiB. The brief's `.gitlab-ci.yml` suggestion is superseded. Full checks and the Cachix
   push run on a self-hosted runner, on `main` only, never on pull requests (2026-12-22, `docs/binary-cache.md`).
+- **No `overlays.default`**, which the brief lists as optional (2026-12-22): an overlay builds against the consumer's
+  nixpkgs, so every hash changes, the binary cache stops matching and the compiler is rebuilt for three hours.
 - **No beads tracker** (2026-12-21): milestone state lives in `README.md` § Status and `docs/build-log.md`.
 
 ## Constraints from the brief

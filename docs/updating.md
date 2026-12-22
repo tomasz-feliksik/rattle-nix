@@ -56,7 +56,7 @@ Two things can still need a hand:
 - `bazelRustToolchain.repoName`, the canonical name rules_rust gives the generated repository
   (`rules_rust++rust+rust_linux_x86_64__x86_64-unknown-linux-gnu__nightly_tools`), changes if upstream moves rules_rust
   to a version that names it differently, or leaves the nightly channel. `checks.bazel-offline` fails then: it requires
-  that exact repository to be the selected toolchain and to come from the Nix store.
+  that exact repository to be the only Rust toolchain selected and to come from the Nix store.
 - `autoPatchelfHook` reports any shared library the new release needs that Nix does not provide
   (`… could not be satisfied`), and fails the build; add it to `buildInputs`.
 
@@ -79,7 +79,25 @@ just test-bazel-antt        # AnTT built by Bazel, offline
 A new module or archive that the generator does not know about shows up here as a failed download: Bazel is offline.
 [bazel-offline-deps.md](bazel-offline-deps.md) explains the cache layout.
 
-## 5. Build and check
+## 5. Third-party notices
+
+`packages/rattle-notices.nix` runs upstream's `bootstrap/notices.sh`, which needs the crates inside Rust's own standard
+library. `packages/rattle-notices/Cargo.lock` lists them, so it changes with the nightly:
+
+```bash
+nix build -L .#rattle-notices    # seconds; no compiler needed
+```
+
+`no matching package named …` means the new standard library links a crate or version the lockfile lacks. Take the entry
+from `library/Cargo.lock` in `rust-lang/rust` at the nightly's commit (`rustc -vV` prints it); a crate absent there
+(`compiler_builtins`) has its checksum in the crates.io index. The script itself fails on a licence it does not know or
+a crate without a licence file: read what it names before allowing it.
+
+At the next bump, which rebuilds the compiler anyway, also put the notices inside the `rattle` and `antt` outputs, so
+the cache carries them with each path, and pass `NIX_BUILD_CORES` to the bootstrap: today it sizes its own jobs from the
+machine's cores and memory and ignores `--cores`.
+
+## 6. Build and check
 
 ```bash
 nix build -L .#rattle               # the full bootstrap, ~3 h on 32 threads
