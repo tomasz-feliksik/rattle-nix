@@ -23,6 +23,12 @@
       excludes = ["flake.lock"];
     };
 
+    # 120 columns, as prettier and markdownlint.
+    ruff-format = {
+      enable = true;
+      lineLength = 120;
+    };
+
     shfmt = {
       enable = true;
       indent_size = 2;

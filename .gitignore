@@ -5,4 +5,7 @@ result-*
 .envrc.local
 
 # Bazel convenience links and output roots (SDK work, milestone D)
-bazel-*
+/bazel-*
+
+# GC roots for outputs being published (just cache-push, just release-assets)
+/.gc-roots/

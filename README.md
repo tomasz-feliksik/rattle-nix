@@ -11,36 +11,149 @@ inputs are present. The implementation plan is [docs/implementation-brief.md](do
 
 ## Status
 
-| Milestone | Output                                                | State                                                          |
-| --------- | ----------------------------------------------------- | -------------------------------------------------------------- |
-| A         | `packages.x86_64-linux.toolchain`, `checks.toolchain` | Built and passing — see [docs/build-log.md](docs/build-log.md) |
-| B         | `packages.x86_64-linux.antt` (standalone AnTT)        | Not started                                                    |
-| C         | `packages.x86_64-linux.rattle` (full bootstrap)       | Not started                                                    |
-| D         | `packages.x86_64-linux.rattle-sdk`, SDK dev shell     | Not started                                                    |
+| Milestone | Output                                                | State                                                                      |
+| --------- | ----------------------------------------------------- | -------------------------------------------------------------------------- |
+| A         | `packages.x86_64-linux.toolchain`, `checks.toolchain` | Built and passing — see [docs/build-log.md](docs/build-log.md)             |
+| B         | `packages.x86_64-linux.antt`, `checks.antt`           | Built; `checks.antt` passing                                               |
+| C         | `packages.x86_64-linux.rattle` (full bootstrap)       | Built; stages 4 and 5 equal (2 h 47 min on 32 threads)                     |
+| D         | `packages.x86_64-linux.rattle-sdk`, SDK dev shell     | SDK built; smoke tests, downstream project and false contract pass offline |
 
 Upstream baseline: `anthropics/rattle` at `3237c1496bb7566637d2bacf51c67d8c984d4e56`, pinned in `flake.nix`.
 
+A binary cache and plain downloads of the compiler are prepared but not published yet:
+[docs/binary-cache.md](docs/binary-cache.md). Until then every output builds from source.
+
 ## Requirements
 
-- x86-64 Linux with AVX2 — upstream supports nothing else, so the flake exposes `x86_64-linux` only.
-- Nix with flakes enabled.
-- For the full bootstrap (milestone C), upstream estimates 4–6 hours on 12 cores with 32 GiB RAM; standalone AnTT about
-  15 minutes and 9 GiB. Budget extra Nix store space.
+- **x86-64 Linux with AVX2.** Upstream supports nothing else, so the flake exposes `x86_64-linux` only. Check with
+  `grep -m1 -o avx2 /proc/cpuinfo`.
+- **Nix with flakes**, on NixOS or on any other Linux distribution (Nix installs beside the system's own package
+  manager), and the build sandbox on. Nix's own Linux defaults turn the sandbox on.
+- **The `big-parallel` system feature** for the compiler's derivation. It is in Nix's default `system-features` on
+  Linux, so only a configuration that sets that list by hand, or a remote builder, must name it.
+
+Measured on a Ryzen 9 5950X (32 threads, 125 GiB), see [docs/build-log.md](docs/build-log.md):
+
+| Build                          | Time                                                  | Notes                                                                                     |
+| ------------------------------ | ----------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `antt`                         | about 15 min, about 9 GiB                             | Bound by one core during upstream's fat LTO                                               |
+| `rattle` (the full bootstrap)  | 2 h 47 min; upstream quotes 4–6 h on 12 cores, 32 GiB | Stage 1 sizes its jobs at 4.3 GB each from available memory; peak memory not yet measured |
+| A first SDK build of a project | about 4 min                                           | Checks the core and std libraries' proofs once per output root                            |
+
+The compiler is 112 MB and depends on nothing else in the store. There is no binary cache yet, so the first command that
+needs the compiler builds it.
+
+## Installation
+
+Build or run straight from GitHub:
+
+```bash
+nix build github:tomasz-feliksik/rattle-nix#rattle         # bin/rattle
+nix build github:tomasz-feliksik/rattle-nix#antt           # standalone AnTT
+nix develop github:tomasz-feliksik/rattle-nix              # the SDK shell
+```
+
+### On NixOS
+
+Add the flake as an input and install a package from it. Leave its `nixpkgs` unfollowed: following yours changes every
+derivation's hash, so the compiler is rebuilt against your nixpkgs, and a future binary cache would not match.
+
+```nix
+{
+  inputs.rattle-nix.url = "github:tomasz-feliksik/rattle-nix";
+
+  outputs = {nixpkgs, rattle-nix, ...}: {
+    nixosConfigurations.HOST = nixpkgs.lib.nixosSystem {
+      system = "x86_64-linux";
+      modules = [
+        {environment.systemPackages = [rattle-nix.packages.x86_64-linux.rattle-sdk];}
+      ];
+    };
+  };
+}
+```
+
+`rattle-sdk` brings `rattle`, the SDK's `bazel` and `rattle-sdk-init`; install `rattle` alone if you need only the
+compiler. Bazel's C rules configure a C compiler from `PATH`, so install one beside the SDK (`gcc`) or use the dev
+shell. For one project, prefer its own flake whose dev shell is `rattle-nix.devShells.x86_64-linux.default`, which also
+sets `RATTLE_SDK` and supplies the C compiler Bazel's rules configure.
 
 ## Usage
 
 ```bash
-nix flake show                              # what the flake provides
-nix develop                                 # pinned Rust nightly (with musl) and GNU userland
-nix build .#checks.x86_64-linux.toolchain   # milestone A smoke test
+nix build .#rattle          # the compiler alone (bin/rattle)
+nix build .#antt            # standalone AnTT
+nix develop                 # the SDK: rattle, bazel, rattle-sdk-init and $RATTLE_SDK
 ```
+
+### A Rattle project
+
+```bash
+nix develop
+rattle-sdk-init hello && cd hello
+bazel run //:program        # checks the proofs, builds, runs; exits 0
+```
+
+The new project has one function, `max`, with a contract (`src/main.rt`), its definitions in `specs/` and its proof in
+`proofs/`. A build fails unless every proof checks. Upstream's
+[language guide](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/GUIDE.md)
+explains the layout.
+
+The SDK's `bazel` adds its settings through an rc file of its own, so a project holds no Nix store path and needs no
+edit when the SDK changes:
+
+- `--override_module=rattle=$RATTLE_SDK/rattle`: the project's `MODULE.bazel` names `rattle` with a bare `bazel_dep`;
+- the Rust toolchain: rules_rust's own repository for upstream's nightly, generated offline and patched to run on NixOS,
+  and the nightly channel. The template's `MODULE.bazel` also carries upstream's `rust.toolchain(…)` call, because
+  rules_rust reads toolchain settings only from the root module: the project then names the same toolchain with any
+  Bazel;
+- `--repository_cache` pointing at a copy of every module, crate and archive the build fetches, made once per SDK
+  version under `~/.cache/rattle-sdk/` (about 110 MB): Bazel locks its cache, so it cannot stay read-only in the store.
+
+With those, a build needs no network. The project starts from upstream's `MODULE.bazel.lock`, without which Bazel would
+download registry metadata it cannot verify; commit the lockfile Bazel rewrites.
+
+`$RATTLE_SDK` is the SDK's root: the compiler and the source tree it was built from (`rattle/`, `antt/`, `x86-model/`),
+read-only. To work on upstream's own targets, copy all three into a writable directory and run Bazel inside the copy's
+`rattle/`.
 
 The Rust toolchain is read from upstream's own `antt/rust-toolchain.toml`, so the nightly date is pinned in one place:
 upstream's tree at the locked revision.
 
+## Trust assumptions
+
+- **What the bootstrap shows.** The compiler is built from source in five stages, starting from AnTT, and upstream's
+  check that stages 4 and 5 are byte-identical passes. That shows the compiler reproduces itself. It does not show that
+  the compiler is correct: the bootstrap itself prints `no theorem covers it`.
+- **What everything starts from.** The Rust nightly (rust-overlay's binaries from `static.rust-lang.org`), nixpkgs'
+  stdenv, Bazel and its Java runtime, and every Bazel module and crate, each pinned by hash
+  (`packages/bazel-deps.json`). Trusting the result means trusting these.
+- **What a proof means.** The `rattle` executable checks proofs itself, and it is not verified: it links AnTT and musl
+  (upstream's README). Upstream's independent recheck of the backend's proofs with AnTT alone has not been run here.
+- **Upstream's own caveat.** Rattle is an unaudited, unmaintained research preview, and this packaging is unofficial.
+- **Reproducibility.** On one machine: a second, independent build of the compiler (`nix build --rebuild .#rattle`,
+  2026-12-22) produced the same output, byte for byte, and the same binary hash. No second machine has built it yet.
+
+## Troubleshooting
+
+| Symptom                                                                  | Cause and fix                                                                                                                                                   |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `nix develop` starts a 3-hour build                                      | The default shell carries the SDK, so it needs the compiler. `nix develop .#ci` or `.#bootstrap` need none                                                      |
+| A Bazel build tries to download something                                | The project has no `MODULE.bazel.lock`: copy `$RATTLE_SDK/template/MODULE.bazel.lock` in. Or it depends on a module the SDK does not carry, which needs network |
+| `could not acquire lock on repo contents cache`                          | `--repository_cache` points into the read-only store. Use the SDK's `bazel`, which copies it                                                                    |
+| Inside a Nix build: `"mount /sys": No such file or directory`            | Bazel's `linux-sandbox` cannot run in the Nix sandbox: pass `--spawn_strategy=processwrapper-sandbox`                                                           |
+| Inside a Nix build: `execvp(…test-setup.sh…): No such file or directory` | Bazel's test wrapper needs `/usr/bin/env`: override `@bazel_tools` with `packages.bazelTools`, as `checks.rattle-smoke` does                                    |
+| The bootstrap prints nothing for an hour                                 | Normal during stage 1, upstream says so. So is the note that some functions aren't compiled                                                                     |
+| Old directories in `~/.cache/rattle-sdk/`                                | One per SDK version; any not in use can be deleted                                                                                                              |
+
+## Updating
+
+[docs/updating.md](docs/updating.md) is the procedure for moving to a new upstream revision, and lists every workaround
+with the reason for it and when it can go.
+
 ## Development
 
-Run every command inside the dev shell (`direnv allow`, or prefix with `nix develop --command`):
+Run every command inside a dev shell: `nix develop .#ci --command just <recipe>` needs no compiler.
 
 | Command      | What it does                                                        |
 | ------------ | ------------------------------------------------------------------- |
@@ -49,8 +162,19 @@ Run every command inside the dev shell (`direnv allow`, or prefix with `nix deve
 | `just test`  | Build the checks that are cheap enough for CI                       |
 | `just check` | `lint` + `test` — what CI runs                                      |
 
-CI (GitHub Actions) runs `just check` only. The bootstrap does not fit a hosted runner, so full builds run locally or on
-a builder you provide.
+### What runs where
+
+| Tier                | What                                                                                                         | Where                                               |
+| ------------------- | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------- |
+| Evaluation and lint | `just check`: formatting, markdownlint, statix, every output evaluated, the toolchain check                  | GitHub Actions, on pull requests and `main`         |
+| Builds              | `antt`, `rattle`, `rattle-sdk`                                                                               | Locally or on a builder you provide                 |
+| Proof tests         | `just test-antt`, `test-bazel-offline`, `test-bazel-antt`, `test-rattle-smoke`, `test-sdk-downstream`        | Locally; the last two need the compiler built first |
+| All checks, cache   | `just check-full` (every check, compiler included), then `just cache-push`                                   | Self-hosted runner on `main`; not enabled yet       |
+| Extended, not run   | Upstream's full suite (`bazel test //...`), the compiler's own proofs, the backend recheck, a second machine | —                                                   |
+
+A hosted runner cannot fit the bootstrap, so the hosted CI proves only that everything evaluates and the cheap checks
+pass: a green `check` run says nothing about whether the compiler builds. The `cache` workflow is the one that builds
+everything, on a self-hosted runner, and it is off until that runner exists.
 
 ## Licence
 

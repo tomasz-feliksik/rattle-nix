@@ -1,0 +1,14 @@
+// Adapted from rattle/tests/programs/separate/a: Copyright 2026 Anthropic PBC, Apache-2.0.
+
+//! A downstream crate with one proved contract. The program exits 0 when `max` agrees with it.
+
+#[total]
+fn max(x: u8, y: u8) -> u8
+    ensures { result ≡ specs.larger x y }
+{
+    if x < y { y } else { x }
+}
+
+fn main() -> u8 {
+    if max(3, 7) == 7 { 0 } else { 1 }
+}

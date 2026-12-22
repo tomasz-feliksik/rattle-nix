@@ -5,8 +5,10 @@ what has actually been run is `docs/build-log.md` — append to it, never mark a
 
 ## Commands
 
-Inside `nix develop` (or `nix develop --command …`): `just fmt`, `just lint`, `just test`, `just check` (what CI runs),
-`just ci` before pushing to `main`.
+Inside `nix develop .#ci --command …`: `just fmt`, `just lint`, `just test`, `just check` (hosted CI), `just ci` before
+pushing to `main` (it includes `just check-full`, every sandboxed check: hours on a cold store). Publishing:
+`just cache-push`, `just release-assets` (`docs/binary-cache.md`). The default shell carries the SDK and so needs the
+compiler (milestone C) built first.
 
 ## Layout
 
@@ -14,16 +16,21 @@ Inside `nix develop` (or `nix develop --command …`): `just fmt`, `just lint`, 
 | ------------------------ | ------------------------------------------------------------------- |
 | `flake.nix`              | Inputs, the single `x86_64-linux` package set, outputs, shell tiers |
 | `packages/toolchain.nix` | Rust nightly read from upstream `antt/rust-toolchain.toml` + musl   |
+| `packages/rattle-sdk*`   | The SDK: compiler, source tree, `bazel` wrapper, project template   |
+| `packages/bazel-*.nix`   | Offline Bazel: repository cache, Rust toolchain, workspace, tools   |
+| `packages/upstream-*`    | What upstream's `MODULE.bazel` says about Rust, read at evaluation  |
 | `checks/`                | One file per check; exposed as `checks.x86_64-linux.<name>`         |
 | `treefmt.nix`            | `nix fmt` configuration                                             |
-| `.github/workflows/`     | CI: evaluation, lint and cheap checks only                          |
+| `packages/release-*`     | The compiler as a download without Nix, with licence and checksums  |
+| `.github/workflows/`     | `check.yml` hosted, cheap; `cache.yml` self-hosted, all + Cachix    |
 
 ## Decisions that differ from the house defaults
 
 - **No `nix-lib` input** (2026-12-21): this repository is public on GitHub and `nix-lib` is private, so a fresh clone
   could not evaluate. Formatter is `treefmt-nix` directly; shells are plain `mkShell`.
-- **GitHub Actions, not GitLab CI** (2026-12-21), and evaluation/lint/cheap checks only: the bootstrap needs 4–6 h on 12
-  cores / 32 GiB, beyond hosted runners. The brief's `.gitlab-ci.yml` suggestion is superseded.
+- **GitHub Actions, not GitLab CI** (2026-12-21), and evaluation/lint/cheap checks only on hosted runners: the bootstrap
+  needs 4–6 h on 12 cores / 32 GiB. The brief's `.gitlab-ci.yml` suggestion is superseded. Full checks and the Cachix
+  push run on a self-hosted runner, on `main` only, never on pull requests (2026-12-22, `docs/binary-cache.md`).
 - **No beads tracker** (2026-12-21): milestone state lives in `README.md` § Status and `docs/build-log.md`.
 
 ## Constraints from the brief

@@ -20,6 +20,7 @@
   };
 
   outputs = {
+    self,
     nixpkgs,
     rust-overlay,
     treefmt-nix,
@@ -35,7 +36,33 @@
     };
     inherit (pkgs) lib;
 
+    # Upstream has no releases; the version is the locked commit's date.
+    version = "0-unstable-${lib.substring 0 4 rattle-src.lastModifiedDate}-${lib.substring 4 2 rattle-src.lastModifiedDate}-${lib.substring 6 2 rattle-src.lastModifiedDate}";
+
     toolchain = pkgs.callPackage ./packages/toolchain.nix {inherit rattle-src;};
+    antt = pkgs.callPackage ./packages/antt.nix {inherit toolchain rattle-src version;};
+    rattle = pkgs.callPackage ./packages/rattle.nix {inherit toolchain antt rattle-src version;};
+
+    # Milestone D: Bazel, offline. docs/bazel-offline-deps.md is the design.
+    bazel = pkgs.callPackage ./packages/bazel.nix {};
+    bazelRepositoryCache = pkgs.callPackage ./packages/bazel-deps.nix {};
+    upstreamRustToolchain = import ./packages/upstream-rust-toolchain.nix {inherit lib rattle-src;};
+    bazelRustToolchain = pkgs.callPackage ./packages/bazel-rust-toolchain.nix {
+      inherit bazel bazelRepositoryCache rattle-src upstreamRustToolchain;
+    };
+    bazelWorkspace = pkgs.callPackage ./packages/bazel-workspace.nix {
+      inherit bazelRepositoryCache bazelRustToolchain rattle-src;
+    };
+    antt-bazel = pkgs.callPackage ./packages/antt-bazel.nix {inherit bazel bazelWorkspace version;};
+    bazelTools = pkgs.callPackage ./packages/bazel-tools.nix {inherit bazel;};
+    rattle-sdk = pkgs.callPackage ./packages/rattle-sdk.nix {
+      inherit bazel rattle rattle-src bazelRepositoryCache bazelRustToolchain upstreamRustToolchain;
+    };
+    # The compiler as a download for users without Nix (docs/binary-cache.md).
+    release-assets = pkgs.callPackage ./packages/release-assets.nix {
+      inherit rattle rattle-src;
+      flakeRev = self.rev or self.dirtyRev or "unknown";
+    };
     treefmt = treefmt-nix.lib.evalModule pkgs ./treefmt.nix;
 
     # Shell tiers: what CI needs, then what an editor session adds.
@@ -44,6 +71,9 @@
       git
       markdownlint-cli2
       statix
+      actionlint
+      # Publishing to the binary cache (just cache-push).
+      cachix
     ];
     bootstrapPackages = [
       toolchain
@@ -62,20 +92,39 @@
     formatter.${system} = treefmt.config.build.wrapper;
 
     packages.${system} = {
-      inherit toolchain;
+      inherit toolchain antt antt-bazel rattle rattle-sdk bazel bazelTools bazelRepositoryCache bazelRustToolchain release-assets;
+      # Compiler users need no Bazel: the default is the bootstrapped compiler.
+      default = rattle;
     };
 
     checks.${system} = {
       toolchain = pkgs.callPackage ./checks/toolchain.nix {inherit toolchain rattle-src;};
+      antt = pkgs.callPackage ./checks/antt.nix {inherit antt;};
+      bazel-rust-toolchain = pkgs.callPackage ./checks/bazel-rust-toolchain.nix {inherit bazelRustToolchain;};
+      bazel-offline = pkgs.callPackage ./checks/bazel-offline.nix {
+        inherit bazel bazelWorkspace bazelRustToolchain rattle-src upstreamRustToolchain;
+      };
+      bazel-antt = pkgs.callPackage ./checks/antt.nix {
+        name = "antt-bazel-bag-check";
+        antt = antt-bazel;
+        anttCore = antt;
+      };
+      rattle-smoke = pkgs.callPackage ./checks/rattle-smoke.nix {inherit bazel bazelTools bazelWorkspace rattle rattle-src;};
+      sdk-downstream = pkgs.callPackage ./checks/sdk-downstream.nix {inherit rattle-sdk;};
     };
 
     devShells.${system} = {
       ci = pkgs.mkShell {packages = ciPackages;};
       # Working on the bootstrap itself, before any Rattle exists.
       bootstrap = pkgs.mkShell {packages = ciPackages ++ bootstrapPackages;};
-      # Until the SDK lands (milestone D), the default shell is the bootstrap
-      # shell plus editor tooling; it then becomes the SDK-backed shell.
-      default = pkgs.mkShell {packages = ciPackages ++ bootstrapPackages ++ devPackages;};
+      # Writing Rattle: the SDK's rattle, bazel and rattle-sdk-init, with
+      # RATTLE_SDK naming its root (mkShell's stdenv is the C compiler that
+      # rules_cc configures). Entering it needs the compiler, a 3-hour build
+      # without a binary cache; .#ci and .#bootstrap do not.
+      default = pkgs.mkShell {
+        packages = ciPackages ++ devPackages ++ [rattle-sdk];
+        env.RATTLE_SDK = "${rattle-sdk}/share/rattle-sdk";
+      };
     };
   };
 }

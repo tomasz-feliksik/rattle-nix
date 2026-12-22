@@ -1,0 +1,41 @@
+# Builds every check in the Nix sandbox, the compiler included, and on
+# success fills the Cachix cache (docs/binary-cache.md). It runs on a
+# self-hosted runner, the project's own build machine, because the bootstrap
+# needs hours on 12+ cores and 32 GiB that hosted runners do not have.
+#
+# Never on pull_request: the repository is public, and a fork's pull request
+# must not run code on a private machine. Skipped until the repository
+# variable RATTLE_RUNNER is "true", so no job waits for a runner that does not
+# exist yet.
+name: cache
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One bootstrap at a time; a newer push waits instead of cancelling a build
+# that may be hours in.
+concurrency:
+  group: cache
+  cancel-in-progress: false
+
+jobs:
+  cache:
+    if: vars.RATTLE_RUNNER == 'true' && github.repository == 'tomasz-feliksik/rattle-nix'
+    runs-on: [self-hosted, rattle-nix]
+    # The Cachix token is a secret of the environment "cachix", which only
+    # main may deploy to: a workflow pushed to any other branch, or dispatched
+    # on one, is refused the token. A repository-level secret would reach
+    # them all.
+    environment: cachix
+    timeout-minutes: 480
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: nix develop .#ci --command just check-full
+      - run: nix develop .#ci --command just cache-push
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
