@@ -1,8 +1,8 @@
 # Sharing the builds: Cachix and release downloads
 
-**Status (2026-12-22): prepared, not live.** The recipes, the workflow and the release output exist and are tested as
-far as they can be without the accounts. The cache, its tokens and the runner do not exist yet: § Setting up lists what
-only the owner can do. The README describes no cache until one serves real paths.
+**Status (2026-12-22): the cache exists and is empty.** `rattle-nix.cachix.org` is public, signed by Cachix with the key
+below. The recipes, the workflow and the release output are tested as far as they can be without the tokens; the tokens,
+the runner and the first push are still to do (§ Setting up). The README describes the cache once it serves real paths.
 
 Two channels, for two kinds of user:
 
@@ -39,14 +39,16 @@ upstream's own Bazel setup. That path is not tested here: this machine runs NixO
 
 ## Setting up (owner only, once)
 
-1. **Create the cache** at <https://app.cachix.org>: name `rattle-nix` (another name means changing `CACHIX_CACHE` in
-   the `justfile`, nothing else), public, signing managed by Cachix. Keep `cache.nixos.org` as an upstream, so pushes
-   skip nixpkgs' paths.
-1. **Note its public key**, `rattle-nix.cachix.org-1:…`, from the cache's page. Users need it (§ Using the cache).
-1. **Create an auth token** with write access to that cache only, and store it in sops: `nixos-desktop-configurations`
-   declares `cachix-auth-token` in `secrets/tomasz-secrets.yaml` (a placeholder until then;
-   `sops secrets/tomasz-secrets.yaml` replaces it). After a switch it is `/run/secrets/tomasz-cachix-auth-token`, and
-   every interactive shell exports it as `CACHIX_AUTH_TOKEN`, which `just cache-push` reads.
+1. **Create the cache** (done 2026-12-22) at <https://app.cachix.org>: name `rattle-nix` (another name means changing
+   `CACHIX_CACHE` in the `justfile`, nothing else), public, signing managed by Cachix. Keep `cache.nixos.org` as an
+   upstream, so pushes skip nixpkgs' paths.
+1. **Note its public key**: `rattle-nix.cachix.org-1:sOEoRj4v0NaSBUCUK3UCXZRjPz0RRXQukqbLKu60RQA=` (§ Using the cache).
+   Done 2026-12-22; the cache's API serves the same key, priority 41 (cache.nixos.org: 40).
+1. **Create an auth token**: a per-cache token with write access, never a personal one (a personal token can manage and
+   delete caches, and this one sits in a GitHub secret and on a CI runner), and store it in sops:
+   `nixos-desktop-configurations` declares `cachix-auth-token` in `secrets/tomasz-secrets.yaml` (a placeholder until
+   then; `sops secrets/tomasz-secrets.yaml` replaces it). After a switch it is `/run/secrets/tomasz-cachix-auth-token`,
+   and every interactive shell exports it as `CACHIX_AUTH_TOKEN`, which `just cache-push` reads.
 1. **On GitHub**, in the repository's settings:
    - secret `CACHIX_AUTH_TOKEN`: the same token, from the sops copy without it touching a command line:
      `gh secret set CACHIX_AUTH_TOKEN --repo tomasz-feliksik/rattle-nix < /run/secrets/tomasz-cachix-auth-token`;
@@ -98,7 +100,7 @@ What the README will say once the cache exists. With `cachix` installed: `cachix
 
 ```text
 extra-substituters = https://rattle-nix.cachix.org
-extra-trusted-public-keys = rattle-nix.cachix.org-1:<key from the cache page>
+extra-trusted-public-keys = rattle-nix.cachix.org-1:sOEoRj4v0NaSBUCUK3UCXZRjPz0RRXQukqbLKu60RQA=
 ```
 
 On NixOS, the same values in `nix.settings.extra-substituters` and `nix.settings.extra-trusted-public-keys`.
