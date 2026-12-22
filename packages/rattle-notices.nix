@@ -7,10 +7,10 @@
 # Upstream's script runs unchanged, so its own refusals hold: a crate whose
 # licence nobody has read, or that has no licence file, fails this build. It
 # expects a network only to fetch crates; here cargo resolves them from
-# vendored directories, as in packages/rattle.nix.
+# vendored directories, as in packages/rattle-bootstrap.nix.
 #
-# Separate from the rattle package because adding files there changes its hash
-# and so costs a new bootstrap.
+# packages/rattle.nix and packages/antt.nix install the result, so the texts
+# travel with every copy; the release carries the archive.
 {
   runCommand,
   rustPlatform,

@@ -40,8 +40,11 @@
     version = "0-unstable-${lib.substring 0 4 rattle-src.lastModifiedDate}-${lib.substring 4 2 rattle-src.lastModifiedDate}-${lib.substring 6 2 rattle-src.lastModifiedDate}";
 
     toolchain = pkgs.callPackage ./packages/toolchain.nix {inherit rattle-src;};
-    antt = pkgs.callPackage ./packages/antt.nix {inherit toolchain rattle-src version;};
-    rattle = pkgs.callPackage ./packages/rattle.nix {inherit toolchain antt rattle-src version;};
+    antt = pkgs.callPackage ./packages/antt.nix {inherit toolchain rattle-notices rattle-src version;};
+    # Third-party licence texts, shipped inside `rattle` and `antt`.
+    rattle-notices = pkgs.callPackage ./packages/rattle-notices.nix {inherit toolchain antt rattle-src version;};
+    rattle-bootstrap = pkgs.callPackage ./packages/rattle-bootstrap.nix {inherit toolchain antt rattle-src version;};
+    rattle = pkgs.callPackage ./packages/rattle.nix {inherit rattle-bootstrap rattle-notices;};
 
     # Milestone D: Bazel, offline. docs/bazel-offline-deps.md is the design.
     bazel = pkgs.callPackage ./packages/bazel.nix {};
@@ -58,8 +61,6 @@
     rattle-sdk = pkgs.callPackage ./packages/rattle-sdk.nix {
       inherit bazel rattle rattle-src bazelRepositoryCache bazelRustToolchain upstreamRustToolchain;
     };
-    # Third-party licence texts that must accompany the compiler.
-    rattle-notices = pkgs.callPackage ./packages/rattle-notices.nix {inherit toolchain antt rattle-src version;};
     # The compiler as a download for users without Nix (docs/binary-cache.md).
     release-assets = pkgs.callPackage ./packages/release-assets.nix {
       inherit rattle rattle-notices rattle-src;
@@ -95,7 +96,7 @@
     formatter.${system} = treefmt.config.build.wrapper;
 
     packages.${system} = {
-      inherit toolchain antt antt-bazel rattle rattle-sdk bazel bazelTools bazelRepositoryCache bazelRustToolchain rattle-notices release-assets;
+      inherit toolchain antt antt-bazel rattle rattle-sdk bazel bazelTools bazelRepositoryCache bazelRustToolchain rattle-bootstrap rattle-notices release-assets;
       # Compiler users need no Bazel: the default is the bootstrapped compiler.
       default = rattle;
     };

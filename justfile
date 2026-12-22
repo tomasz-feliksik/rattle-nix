@@ -146,6 +146,10 @@ cache-push: _published-commit
     rm -f "{{ GC_ROOTS }}"/publish "{{ GC_ROOTS }}"/publish-*
     nix build .#rattle .#antt .#rattle-sdk .#rattle-notices --out-link "{{ GC_ROOTS }}/publish" \
         --option substituters https://cache.nixos.org
+    # Kept, not pushed: nothing published refers to the bootstrap's output, and
+    # losing it would cost three hours at the next change to the package.
+    nix build .#rattle-bootstrap --out-link "{{ GC_ROOTS }}/bootstrap" \
+        --option substituters https://cache.nixos.org
     CACHIX_AUTH_TOKEN=$token cachix push {{ CACHIX_CACHE }} "{{ GC_ROOTS }}"/publish "{{ GC_ROOTS }}"/publish-*
     just cache-verify
 
