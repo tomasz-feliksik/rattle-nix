@@ -406,3 +406,12 @@ found the gaps below. Each new guard was broken on purpose once.
   it, and its build fails if upstream changes the line.
 - `checks.sdk-downstream` runs `.dev` too. Without the fix it fails on that same error; with it, it passes. No other
   rule in `rattle/` writes `#!/bin/bash`. Only `rattle-sdk` changes; the compiler and AnTT keep their derivations.
+
+## 2026-12-25 — what the first project built on the SDK needed
+
+- A project with direnv failed on `bazel build //...`: `.direnv/flake-inputs` links to Rattle's source tree, and Bazel
+  read it as packages of the project. `rattle-sdk-init` now ships a `.bazelignore` naming `.direnv` and `result`.
+  `checks.sdk-downstream` links the tree at both places and requires `//...` to name only the project's targets. Without
+  the file it fails on `error loading package 'result/rattle/logic/checker/tests'`; with it, it passes.
+- The README now says what Nix prints when a flake's `nixConfig` names the cache and the user is not in `trusted-users`.
+  Reported from another project, not run again here.

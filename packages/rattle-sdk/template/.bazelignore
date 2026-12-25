@@ -1,0 +1,4 @@
+# `nix build` and direnv link store paths here, Rattle's own source tree among
+# them, and `//...` would take them for packages of this project.
+.direnv
+result
