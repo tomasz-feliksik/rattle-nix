@@ -56,6 +56,11 @@ extra-substituters = https://rattle-nix.cachix.org
 extra-trusted-public-keys = rattle-nix.cachix.org-1:sOEoRj4v0NaSBUCUK3UCXZRjPz0RRXQukqbLKu60RQA=
 ```
 
+A project's flake can name the cache too, in its `nixConfig`, but Nix obeys that only for users in `trusted-users`. For
+anyone else it prints `ignoring untrusted substituter 'https://rattle-nix.cachix.org', you are not a trusted user` and
+starts building the compiler. If you see that, stop it and add the lines above to the system's `nix.conf`
+(`/etc/nix/nix.conf`) as root, then restart the Nix daemon.
+
 On NixOS, the same values in `nix.settings.extra-substituters` and `nix.settings.extra-trusted-public-keys`. The flake
 sets no `nixConfig`, so nothing is trusted on your behalf. What you trust by adding the key: § Trust assumptions.
 

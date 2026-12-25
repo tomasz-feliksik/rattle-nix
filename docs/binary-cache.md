@@ -44,9 +44,10 @@ upstream's own Bazel setup. That path is not tested here: this machine runs NixO
 
 ## Setting up (owner only, once)
 
-1. **Create the cache** (done 2026-12-22) at <https://app.cachix.org>: name `rattle-nix` (another name means changing
-   `CACHIX_CACHE` in the `justfile`, nothing else), public, signing managed by Cachix. Keep `cache.nixos.org` as an
-   upstream, so pushes skip nixpkgs' paths.
+1. **Create the cache** (done 2026-12-22) at <https://app.cachix.org>: name `rattle-nix` (another name or key means
+   changing `CACHIX_CACHE` and `CACHIX_KEY` in the `justfile`, the README and this file, and breaks every project whose
+   own flake names them), public, signing managed by Cachix. Keep `cache.nixos.org` as an upstream, so pushes skip
+   nixpkgs' paths.
 1. **Note its public key**: `rattle-nix.cachix.org-1:sOEoRj4v0NaSBUCUK3UCXZRjPz0RRXQukqbLKu60RQA=` (§ Using the cache).
    Done 2026-12-22; the cache's API serves the same key, priority 41 (cache.nixos.org: 40).
 1. **Create an auth token**: a per-cache token with write access, never a personal one (a personal token can manage and
